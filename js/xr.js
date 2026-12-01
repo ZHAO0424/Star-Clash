@@ -97,6 +97,27 @@ function wrapText(ctx, text, x, y, maxW, lineH, maxLines = 3) {
   if (line) ctx.fillText(line.trimEnd(), x, y);
 }
 
+// 黑底发光插图(art.glow)转成「亮度 = 不透明度」的透明图,缓存一次。
+// 以前直接用 'lighter' 叠到面板画布上:黑色像素的 RGB 加不上去,但 alpha 会被加成 1,面板贴图上就留下一块不透明黑底
+const glowCache = new WeakMap();
+function glowToAlpha(img) {
+  let c = glowCache.get(img);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = img.naturalWidth || img.width; c.height = img.naturalHeight || img.height;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const a = Math.max(px[i], px[i + 1], px[i + 2]) / 255 * (px[i + 3] / 255);
+    if (a > 0) { px[i] = Math.min(255, px[i] / a); px[i + 1] = Math.min(255, px[i + 1] / a); px[i + 2] = Math.min(255, px[i + 2] / a); }
+    px[i + 3] = Math.round(a * 255);
+  }
+  g.putImageData(d, 0, 0);
+  if (img.complete && (img.naturalWidth || img.width)) glowCache.set(img, c);
+  return c;
+}
+
 function drawCard(panel, card, affordable, hover, blood = null) {
   const { ctx, canvas: c, tex } = panel;
   const W = c.width, H = c.height;
@@ -141,8 +162,7 @@ function drawCard(panel, card, affordable, hover, blood = null) {
   if (art) {
     const size = 197;
     ctx.save();
-    if (art.glow) ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(art.img, (W - size) / 2, 51, size, size);
+    ctx.drawImage(art.glow ? glowToAlpha(art.img) : art.img, (W - size) / 2, 51, size, size);
     ctx.restore();
   }
   ctx.textAlign = 'center';
@@ -1844,8 +1864,7 @@ export class XRControls {
       const art = cardArt(next);
       if (art) {
         ctx.save();
-        if (art.glow) ctx.globalCompositeOperation = 'lighter';
-        ctx.drawImage(art.img, 24, 58, 136, 136);
+        ctx.drawImage(art.glow ? glowToAlpha(art.img) : art.img, 24, 58, 136, 136);
         ctx.restore();
       }
       ctx.textAlign = 'center'; ctx.fillStyle = '#fff0d6'; ctx.font = 'bold 27px sans-serif';
