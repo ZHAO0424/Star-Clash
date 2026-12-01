@@ -217,7 +217,7 @@
    "walk"
   ],
   "yaw": -1.5708,
-  "muteTracks": "0_Right_Limb_[01]\\.quaternion"
+  "muteTracks": "(0_Right_Limb_[01]|Head_[01])\\.quaternion"
  },
  "swarm_brood": {
   "file": "swarm_brood.glb",
