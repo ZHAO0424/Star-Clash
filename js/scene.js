@@ -16,6 +16,7 @@ import { hasDressing, buildDressing, HIDDEN_TERRAIN_MESHES } from './obstacle-ki
 import { buildArena, animateArena, ARENA } from './arena.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { makeMeteorWarn, syncWarn, makeShard, syncShard, makeCrater, syncCrater, meteorHit, tickMeteorFx } from './meteor-fx.js';
 import { setupLook, LOOK, applyEnv, castShadows, receiveShadows, blobShadow } from './render-look.js';
 
 const TMP_COLOR = new THREE.Color();
@@ -630,170 +631,36 @@ export class BattleScene {
     }, undefined, () => { /* 没有祭坛模型:保留程序化内核 */ });
   }
 
-  // 星核荒原 · 陨星:按游戏状态(本地模拟或联机快照)每帧同步
-  //   预警圈:亮金色外环 + 脉动的橙色圈面(越临近越快)+ 顺时针收缩的倒计时弧;最后 1.4 秒陨星带拖尾斜着砸下来
-  //   星石:发光脉动、上下浮动的星晶(八面体 + 光晕)
-  //   陨坑(第六轮):贴地的碗形明暗贴花 + 隆起的碎石坑沿 + 向坑心流的尘土;0.25 秒砸出,最后 1.5 秒平复
+  // 星核荒原 · 陨星:按游戏状态(本地模拟或联机快照)每帧同步。画面全部在 meteor-fx.js(预警圈 / 陨石 / 拖尾 / 撞击 / 陨坑 / 星石)
   syncMeteor(game) {
     const M = game?.meteor;
     if (!this.meteorVis) this.meteorVis = { warns: new Map(), shards: new Map(), craters: new Map() };
     const vis = this.meteorVis, now = performance.now() / 1000, warnT = M?.cfg.warn ?? 3;
-    const seenW = new Set(), seenS = new Set();
+    const dt = Math.min(0.05, Math.max(0, now - (vis.lastT ?? now)));
+    vis.lastT = now;
+    tickMeteorFx(now);
+    for (const k of ['warns', 'shards', 'craters']) for (const o of vis[k].values()) o.seen = false;
     for (const w of M?.warns ?? []) {
       const key = w.x.toFixed(2) + ',' + w.z.toFixed(2);
-      seenW.add(key);
       let o = vis.warns.get(key);
-      if (!o) { o = this.makeMeteorWarn(w, M.cfg.radius); vis.warns.set(key, o); }
-      const k = Math.max(0, w.left / warnT);
-      o.disk.material.opacity = 0.16 + 0.2 * Math.abs(Math.sin(now * (4 + (1 - k) * 10)));
-      o.arc.geometry.dispose();
-      o.arc.geometry = new THREE.RingGeometry(M.cfg.radius * 0.84, M.cfg.radius * 0.95, 48, 1, Math.PI / 2, Math.max(0.001, k * Math.PI * 2));
-      const fall = Math.max(0, 1 - w.left / 1.4);   // 0 → 1:最后 1.4 秒
-      o.rock.visible = o.trail.visible = fall > 0;
-      if (fall > 0) {
-        const d = (1 - fall) * 6.5;
-        o.rock.position.set(0.55 * d, o.y + 0.15 + d, 0.3 * d);
-        o.rock.rotation.set(now * 5, now * 3, 0);
-        o.trail.position.copy(o.rock.position).add(new THREE.Vector3(0.55, 1, 0.3).multiplyScalar(0.6));
-      }
+      if (!o) { o = makeMeteorWarn(this, w, M.cfg.radius); vis.warns.set(key, o); }
+      o.seen = true;
+      syncWarn(this, o, w, warnT, now, dt);
     }
-    for (const [key, o] of vis.warns) if (!seenW.has(key)) { this.drop(o.group); vis.warns.delete(key); }
     for (const s of M?.shards ?? []) {
-      seenS.add(s.id);
       let o = vis.shards.get(s.id);
-      if (!o) { o = this.makeShard(s); vis.shards.set(s.id, o); }
-      const fade = Math.min(1, s.left / 2);
-      o.gem.position.y = o.y + 0.3 + Math.sin(now * 2.4 + s.id) * 0.05;
-      o.gem.rotation.y = now * 1.6;
-      o.gem.material.emissiveIntensity = 0.9 + 0.5 * Math.sin(now * 5 + s.id);
-      o.halo.material.opacity = (0.35 + 0.2 * Math.sin(now * 5 + s.id)) * fade;
-      o.gem.scale.setScalar(0.6 + 0.4 * fade);
+      if (!o) { o = makeShard(this, s); vis.shards.set(s.id, o); }
+      o.seen = true;
+      syncShard(o, s, now);
     }
-    for (const [id, o] of vis.shards) if (!seenS.has(id)) { this.drop(o.group); vis.shards.delete(id); }
-    const seenC = new Set();
     for (const c of M?.craters ?? []) {
       const key = c.x.toFixed(2) + ',' + c.z.toFixed(2);
-      seenC.add(key);
       let o = vis.craters.get(key);
-      if (!o) { o = this.makeCrater(c, M.cfg.craterR); vis.craters.set(key, o); }
-      const age = M.cfg.craterLife - c.left, k = Math.min(1, age / 0.25) * Math.min(1, c.left / 1.5);
-      o.u.uK.value = k;
-      o.u.uHot.value = Math.max(0, 1 - age / 2.5);
-      o.u.uTime.value = now;
-      if (Math.abs(o.k - k) > 0.004) {   // 坑沿高度跟着砸出 / 平复
-        o.k = k;
-        const pos = o.lip.geometry.attributes.position;
-        for (let i = 0; i < pos.count; i++) pos.setY(i, o.lipY[i] + o.lipBump[i] * k);
-        pos.needsUpdate = true;
-        o.lip.geometry.computeVertexNormals();
-      }
+      if (!o) { o = makeCrater(this, c, M.cfg.craterR); vis.craters.set(key, o); }
+      o.seen = true;
+      syncCrater(o, c, M.cfg, now);
     }
-    for (const [key, o] of vis.craters) if (!seenC.has(key)) { this.drop(o.group); vis.craters.delete(key); }
-  }
-
-  // 陨坑:地形是烘好的网格 + 高度图,没法真挖下去,用「碗形明暗贴花 + 真实隆起的坑沿」读出凹陷
-  makeCrater(c, R) {
-    const group = new THREE.Group(), y0 = this.heightAt(c.x, c.z);
-    group.position.set(c.x, 0, c.z);
-    const u = { uK: { value: 0 }, uHot: { value: 1 }, uTime: { value: 0 }, uR: { value: R } };
-    // 贴花:碗内按坡向打光(背光一侧暗、迎光一侧亮)+ 坑心余热 + 坑外放射状溅射纹;全部用暖砂色,不压到黑
-    const decal = new THREE.Mesh(new THREE.RingGeometry(0.001, R * 1.4, 48, 10), new THREE.ShaderMaterial({
-      uniforms: u, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
-      vertexShader: /* glsl */`varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: /* glsl */`uniform float uK; uniform float uHot; uniform float uR; varying vec3 vP;
-float h1(float a) { return fract(sin(a * 91.7) * 43758.5); }
-void main() {
-  float d = length(vP.xz), r = d / uR; vec2 dir = vP.xz / max(d, 1e-4);
-  float ang = atan(dir.y, dir.x);
-  float s = r < 0.8 ? 2.6 * pow(r / 0.8, 1.5) : 0.0;                              // 碗壁坡度:越靠坑沿越陡
-  vec3 n = normalize(vec3(-dir.x * s, 1.0, -dir.y * s));                  // 碗内法线朝坑心倾斜
-  vec3 L = normalize(vec3(-0.45, 1.0, -0.35));
-  float shade = clamp(dot(n, L), 0.0, 1.0) / 0.88;
-  float rimShadow = smoothstep(0.45, 0.78, r) * (1.0 - smoothstep(0.78, 0.86, r)) * max(0.0, dot(dir, normalize(L.xz)));   // 迎光一侧的坑沿把阴影投进碗里
-  vec3 c = vec3(0.4, 0.33, 0.33) * (0.4 + 0.95 * shade) * (1.0 - 0.4 * rimShadow);   // 碗内:灰紫岩色(贴近地面),最暗处 ≈ sRGB 0.45,不压到黑
-  c = mix(c, vec3(1.0, 0.42, 0.12), uHot * (1.0 - smoothstep(0.0, 0.4, r)) * 0.9);    // 坑心余热
-  float ray = smoothstep(0.55, 1.0, h1(floor(ang * 9.0))) * (1.0 - smoothstep(1.0, 1.4, r));
-  c = mix(c, vec3(0.72, 0.64, 0.6), r > 0.9 ? ray * 0.7 : 0.0);          // 坑外溅射纹
-  float a = r < 0.9 ? 0.92 : ray * 0.75 * (1.0 - smoothstep(1.2, 1.4, r));
-  gl_FragColor = vec4(c, a * uK);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`,
-    }));
-    decal.rotation.x = -Math.PI / 2;
-    decal.renderOrder = 3;
-    group.add(decal);
-    this.board.add(group);
-    this.drape(decal, c.x, c.z, 0.014);
-    // 坑沿:径向隆起(内壁陡、外坡缓)+ 按角度起伏的碎石感,最高 0.12
-    const lipGeo = new THREE.RingGeometry(R * 0.7, R * 1.15, 56, 5);
-    lipGeo.rotateX(-Math.PI / 2);
-    const pos = lipGeo.attributes.position, lipY = [], lipBump = [];
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i), d = Math.hypot(x, z), t = Math.max(0, Math.min(1, (d - R * 0.7) / (R * 0.45))), a = Math.atan2(z, x);
-      lipY.push(this.heightAt(c.x + x, c.z + z) + 0.006);
-      lipBump.push(Math.sin(Math.PI * Math.pow(t, 0.7)) * 0.12 * (0.55 + 0.45 * Math.abs(Math.sin(a * 7 + 1.3) * Math.cos(a * 3))));   // 内壁陡、外坡缓
-      pos.setY(i, lipY[i]);
-    }
-    const lip = new THREE.Mesh(lipGeo, new THREE.MeshStandardMaterial({ color: 0xb59f98, roughness: 0.95, flatShading: true }));
-    lip.receiveShadow = true;
-    group.add(lip);
-    // 尘土:沿螺旋流向坑心的小颗粒(着色器里动,不占 CPU)
-    const N = 36, dp = [], seed = [];
-    for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; dp.push(Math.cos(a), y0, Math.sin(a)); seed.push((i * 0.6180339) % 1); }
-    const dg = new THREE.BufferGeometry();
-    dg.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3));
-    dg.setAttribute('aSeed', new THREE.Float32BufferAttribute(seed, 1));
-    const dust = new THREE.Points(dg, new THREE.ShaderMaterial({
-      uniforms: { ...u, uScale: { value: 420 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */`attribute float aSeed; uniform float uTime; uniform float uR; uniform float uK; uniform float uScale; varying float vA;
-void main() {
-  float t = fract(uTime * (0.35 + aSeed * 0.2) + aSeed * 5.0);
-  float a = atan(position.z, position.x) + t * 0.9, rad = uR * (1.25 - 1.1 * t);
-  vec3 p = vec3(cos(a) * rad, position.y + 0.04 + 0.1 * sin(t * 3.1416) * (0.4 + aSeed), sin(a) * rad);
-  vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  gl_Position = projectionMatrix * mv;
-  gl_PointSize = (0.05 + 0.03 * aSeed) * uScale / -mv.z;
-  vA = sin(t * 3.1416) * uK;
-}`,
-      fragmentShader: /* glsl */`varying float vA;
-void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(vec3(1.0, 0.82, 0.58) * vA * 0.55 * (1.0 - d * 2.0), 1.0); }`,
-    }));
-    dust.frustumCulled = false;
-    group.add(dust);
-    return { group, lip, lipY, lipBump, u, k: -1 };
-  }
-
-  makeMeteorWarn(w, r) {
-    const group = new THREE.Group(), y = this.heightAt(w.x, w.z);
-    group.position.set(w.x, 0, w.z);
-    const ring = ringMesh(r, 0xffcf4a, 0.95, 0.07);
-    const disk = new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshBasicMaterial({ color: 0xff7a24, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide }));
-    disk.rotation.x = -Math.PI / 2;
-    const arc = new THREE.Mesh(new THREE.RingGeometry(r * 0.84, r * 0.95, 48), new THREE.MeshBasicMaterial({ color: 0xfff1b8, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
-    arc.rotation.x = -Math.PI / 2;
-    for (const m of [ring, disk, arc]) { m.position.y = y + 0.05; m.renderOrder = 7; group.add(m); }
-    ring.position.y = y + 0.06;
-    const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 0), new THREE.MeshStandardMaterial({ color: 0x8a6a5a, emissive: 0xff9a40, emissiveIntensity: 1.4, flatShading: true }));
-    const trail = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.09, 1.0, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
-    trail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.55, 1, 0.3).normalize());
-    rock.visible = trail.visible = false;
-    group.add(rock, trail);
-    this.board.add(group);
-    return { group, ring, disk, arc, rock, trail, y };
-  }
-
-  makeShard(s) {
-    const group = new THREE.Group(), y = this.heightAt(s.x, s.z);
-    group.position.set(s.x, 0, s.z);
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), new THREE.MeshStandardMaterial({ color: 0xbfe8ff, emissive: 0x6fc8ff, emissiveIntensity: 1.2, roughness: 0.2, metalness: 0.1, flatShading: true }));
-    gem.scale.y = 1.6;
-    const halo = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
-    halo.rotation.x = -Math.PI / 2;
-    halo.position.y = y + 0.04;
-    group.add(gem, halo);
-    this.board.add(group);
-    return { group, gem, halo, y };
+    for (const k of ['warns', 'shards', 'craters']) for (const [key, o] of vis[k]) if (!o.seen) { this.drop(o.group); vis[k].delete(key); }
   }
 
   // 星核进度/归属表现
@@ -2454,15 +2321,9 @@ void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_Fr
           }
           break;
         }
-        case 'meteor_hit': {   // 撞击:闪光 + 两道冲击波 + 碎石 12 + 火花 14(≤ 30 颗粒子);不震屏(XR 里也一样)
-          const y = this.heightAt(ev.x, ev.z);
-          v.flash(ev.x, y + 0.3, ev.z, 0xffe6a8, 2.4, 0.3);
-          v.ring(ev.x, ev.z, 0.1, ev.r * 1.7, 0xffd070, 0.5, 0.95, 0.06);
-          v.ring(ev.x, ev.z, 0.1, ev.r * 1.1, 0xffffff, 0.3, 0.8, 0.08);
-          v.debris(ev.x, y + 0.15, ev.z, 0xc8b6a2, 12, 2.6);
-          v.sparks(ev.x, y + 0.2, ev.z, 0xffb848, 14, 2.8, 0.1, 0.45);
+        case 'meteor_hit':   // 撞击:白热闪光 + 冲击波 + 碎石 + 尘云 + 火星(见 meteor-fx.js;不震屏,XR 里也一样)
+          meteorHit(this, ev);
           break;
-        }
         case 'shard_pick':
           this.combatNumber(new THREE.Vector3(ev.x, this.heightAt(ev.x, ev.z) + 0.7, ev.z), ev.amount, 'mana');
           v.sparks(ev.x, this.heightAt(ev.x, ev.z) + 0.25, ev.z, 0x9fe0ff, 8, 1.4, 0.08, 0.4);
