@@ -354,6 +354,9 @@ export function unitModel(id) {
       // 绑到了人形手指 / 预设步态的骨骼上、动画一放就扭(虫群战斗虫的爪须挂在手指骨上;孵化母虫的六足预设只甩右前腿,
       // 它的触须杆绑在 Head_0、顶上的球却绑在左前腿 1_Left_Limb_0 上 —— 头一转触须就被拧)
       if (meta.muteTracks) { const re = new RegExp(meta.muteTracks); for (const c of g.animations) c.tracks = c.tracks.filter(t => !re.test(t.name)); }
+      // reskin(models.json):{ above, from, to } —— 模型最高处 above 比例以上、主骨骼名匹配 from 的顶点,整体改绑到骨骼 to。
+      // 自动绑骨把虫群战斗虫的两根触须分别绑到了右前臂和左手上(手臂一动,一根伸直、一根折到脸前),改绑到 Head 跟头走
+      if (meta.reskin) reskin(g.scene, meta.reskin);
       e.gltf = g;
       e.weapons = (meta.weapons || []).map((spec, i) => ({ spec, scene: ws[i] })).filter(w => w.scene || w.spec.fx);
       e.ready = true;
@@ -388,4 +391,31 @@ export function structModel(faction, kind) {
       () => { e.failed = true; console.warn('建筑模型加载失败', id); });
   }
   return e.failed ? null : e;
+}
+
+function reskin(scene, { above = 0, radius = 0.35, from, to = 'Head', base = null }) {
+  // 在绑定姿势里算:「上」= 髋骨 → 头骨;选比头骨还高(above 为额外余量,按髋到头的距离计)、主骨骼匹配 from 的顶点
+  const re = new RegExp(from);
+  scene.traverse(o => {
+    if (!o.isSkinnedMesh) return;
+    const sk = o.skeleton, bones = sk.bones, ti = bones.findIndex(b => b.name === to), hi = bones.findIndex(b => b.name === base || (!base && /^(Hips?|Pelvis)$/.test(b.name)));
+    if (ti < 0 || hi < 0) return;
+    const bindPos = k => new THREE.Vector3().setFromMatrixPosition(sk.boneInverses[k].clone().invert());   // 骨骼在绑定空间的位置
+    const head = bindPos(ti), hips = bindPos(hi), up = head.clone().sub(hips);
+    const len = up.length(); up.normalize();
+    const thr = head.dot(up) + above * len;
+    const P = o.geometry.attributes.position, SI = o.geometry.attributes.skinIndex, SW = o.geometry.attributes.skinWeight, v = new THREE.Vector3();
+    let n = 0;
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(o.bindMatrix);
+      if (v.dot(up) < thr) continue;
+      if (v.clone().sub(head).projectOnPlane(up).length() > radius * len) continue;   // 只要头顶附近(举起的镰刀臂也比头高,离中轴远)
+      let hit = false;   // 只要沾了一点 from 骨骼的权重就整体改绑(混合权重里剩一点前臂,触须照样被拽弯)
+      for (let k = 0; k < 4; k++) if (SW.getComponent(i, k) > 0.01 && re.test(bones[SI.getComponent(i, k)].name)) hit = true;
+      if (!hit) continue;
+      SI.setXYZW(i, ti, 0, 0, 0); SW.setXYZW(i, 1, 0, 0, 0); n++;
+    }
+    SI.needsUpdate = SW.needsUpdate = true;
+    o.userData.reskinned = n;
+  });
 }

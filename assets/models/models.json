@@ -44,7 +44,8 @@
    "walk"
   ],
   "yaw": -1.5708,
-  "muteTracks": "(Pinky|Ring|Mid|Index|Thumb)\\d"
+  "muteTracks": "(Pinky|Ring|Mid|Index|Thumb)\\d",
+  "reskin": { "above": 0.0, "radius": 0.5, "from": "^(?!Head$)", "to": "Head" }
  },
  "steel_banner": {
   "file": "steel_banner.glb",
