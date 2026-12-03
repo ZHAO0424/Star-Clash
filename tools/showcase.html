@@ -1,0 +1,210 @@
+<!doctype html>
+<!-- 角色动作 + 攻击特效展示页(开发用,不对外)。没有战场、血条和界面,只看改过的东西。
+     上半:所有带动作的单位排成格子,顶部按钮切换动作(轮播 = 默认动作 2 秒 → 攻击一遍);
+     下半:几种攻击特效各占一格,循环播放。
+     模型的缩放 / 朝向 / 武器挂法和游戏里一致(读 models.json,用游戏自己的 weapons.js / vfx.js)。
+     需要用 http 打开(要 fetch 和 ES 模块):在仓库根目录起一个静态服务器,访问 /tools/showcase.html -->
+<meta charset="utf-8">
+<title>星轨对决 · 角色动作与特效</title>
+<style>
+  html, body { margin: 0; background: #171b2b; color: #dfe6ff; font: 14px/1.5 "Microsoft YaHei", system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: #171b2bee; padding: 10px 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid #2c3350; }
+  h2 { margin: 18px 16px 6px; font-size: 16px; font-weight: 600; }
+  p.note { margin: 0 16px 8px; color: #8f9ac0; font-size: 13px; }
+  button { background: #262d48; color: #dfe6ff; border: 1px solid #3a4470; border-radius: 6px; padding: 5px 12px; font: inherit; cursor: pointer; }
+  button.on { background: #4a63d8; border-color: #7b90ff; }
+  .stage { position: relative; margin: 0 16px 16px; border-radius: 10px; overflow: hidden; background: #1e2438; }
+  canvas { display: block; width: 100%; }
+  .lab { position: absolute; transform: translate(-50%, 0); white-space: nowrap; font-size: 12px; color: #c9d3f5; text-shadow: 0 1px 2px #000; pointer-events: none; text-align: center; }
+  .lab small { display: block; color: #8f9ac0; font-size: 10px; white-space: normal; width: 120px; line-height: 1.25; }
+  .lab.fx { font-size: 14px; color: #fff; }
+</style>
+<header>
+  <b>动作:</b>
+  <span id="btns"></span>
+  <span style="margin-left:auto;color:#8f9ac0" id="status">加载中…</span>
+</header>
+<h2>角色动作</h2>
+<p class="note">这次从 Blender 导回游戏的 28 个单位。没有某段动作的单位(比如建筑没有走路)会停在待机。坦克、火炮、钻车这次没改,不在这里。</p>
+<div class="stage" id="s1"><canvas id="c1"></canvas></div>
+<h2>攻击特效</h2>
+<p class="note">每格左边是出手点,右边是目标,循环播放。和游戏里用的是同一份特效代码。</p>
+<div class="stage" id="s2"><canvas id="c2"></canvas></div>
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.min.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { attachWeapon } from '../js/weapons.js';
+import { VFX } from '../js/vfx.js';
+import { CARDS } from '../js/cards.js';
+
+const meta = await (await fetch('../assets/models/models.json')).json();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const UNITS = [
+  'steel_infantry', 'steel_shield', 'steel_banner', 'steel_turret', 'mecha_walker', 'mecha_arc', 'mecha_sniper',
+  'mecha_drone', 'mecha_swarmdrone', 'mecha_sentry', 'mecha_factory', 'swarm_worker', 'swarm_warrior', 'swarm_devourer',
+  'swarm_brood', 'swarm_mother', 'swarm_spitter', 'swarm_flyer', 'swarm_hive', 'swarm_cocoon', 'chaos_warrior',
+  'chaos_zealot', 'chaos_berserker', 'chaos_soulreaver', 'chaos_construct', 'chaos_wraith', 'chaos_bats', 'chaos_obelisk',
+].filter(id => meta[id]);
+const COLS = 7, DX = 1.7, DY = 2.25, ROWS = Math.ceil(UNITS.length / COLS);
+
+// 和游戏一样按名字里的关键词认动作(scene.js clipKey)
+function clipKey(name) {
+  const n = name.toLowerCase();
+  if (/idle/.test(n)) return 'idle';
+  if (/walk|march/.test(n)) return 'walk';
+  if (/fly/.test(n)) return 'fly';
+  if (/shoot/.test(n)) return 'shoot';
+  if (/slash|attack|punch|bite/.test(n)) return 'attack';
+  if (/hurt|hit/.test(n)) return 'hurt';
+  if (/fall|die|death/.test(n)) return 'die';
+  return null;
+}
+// 角色本体的包围盒,不算手里的武器(和游戏的 bodyBox 一致)
+function bodyBox(root) {
+  const held = [];
+  root.traverse(o => { if (/^weapon_/.test(o.name) && o.parent) held.push([o, o.parent]); });
+  for (const [o] of held) o.removeFromParent();
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root, true);
+  for (const [o, p] of held) p.add(o);
+  return box;
+}
+
+// ───────── 角色 ─────────
+const c1 = document.getElementById('c1'), s1 = document.getElementById('s1');
+const r1 = new THREE.WebGLRenderer({ canvas: c1, antialias: true });
+r1.setPixelRatio(Math.min(2, devicePixelRatio));
+r1.toneMapping = THREE.ACESFilmicToneMapping;
+const scene1 = new THREE.Scene();
+scene1.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.4));
+const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(2, 5, 4); scene1.add(key);
+const halfW = COLS * DX / 2, halfH = ROWS * DY / 2;
+const cam1 = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 0.1, 80);
+cam1.position.set(0, 3.2, 20); cam1.lookAt(0, 0, 0);
+const units = [];
+const cell = i => new THREE.Vector3((i % COLS - (COLS - 1) / 2) * DX, (ROWS - 1) / 2 * DY - Math.floor(i / COLS) * DY - 0.55, 0);
+await Promise.all(UNITS.map(async (id, i) => {
+  const g = await loader.loadAsync(`../assets/models/${meta[id].file || id + '.glb'}`);
+  const root = g.scene;
+  const box = bodyBox(root), size = box.getSize(new THREE.Vector3());
+  for (const spec of meta[id].weapons || []) if (spec.fx) attachWeapon(root, size.y, spec, null);   // 光球类武器(程序特效)
+  const k = 1.15 / Math.max(size.y, size.x * 0.8, size.z * 0.8);
+  root.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+  const inner = new THREE.Group(); inner.add(root); inner.scale.setScalar(k); inner.rotation.y = meta[id].yaw || 0;
+  const outer = new THREE.Group(); outer.add(inner); outer.rotation.y = 0.5;   // 稍微侧一点,看得出前后
+  outer.position.copy(cell(i));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.62, 40), new THREE.MeshBasicMaterial({ color: 0x2a3252 }));
+  disc.rotation.x = -Math.PI / 2; disc.position.copy(outer.position); disc.position.y -= 0.005;
+  scene1.add(disc, outer);
+  const mixer = new THREE.AnimationMixer(root), actions = {};
+  for (const clip of g.animations) { const kk = clipKey(clip.name); if (kk && !actions[kk]) actions[kk] = mixer.clipAction(clip); }
+  const lab = document.createElement('div'); lab.className = 'lab';
+  lab.innerHTML = `${CARDS[id]?.name || id}<small>${Object.keys(actions).join(' · ')}</small>`;
+  s1.appendChild(lab);
+  units.push({ id, outer, mixer, actions, lab, cur: null, t: Math.random() * 2 });
+}));
+
+const MODES = [['cycle', '轮播(默认 + 攻击)'], ['move', '走路 / 飞行'], ['idle', '待机'], ['attack', '攻击'], ['hurt', '受击'], ['die', '死亡']];
+let mode = 'cycle';
+const btns = document.getElementById('btns');
+for (const [m, text] of MODES) {
+  const b = document.createElement('button'); b.textContent = text; b.dataset.m = m;
+  b.onclick = () => { mode = m; for (const x of btns.children) x.classList.toggle('on', x.dataset.m === m); for (const u of units) { u.t = 0; u.cur = null; u.mixer.stopAllAction(); } };
+  btns.appendChild(b);
+}
+btns.children[0].classList.add('on');
+const pick = (u, m) => {
+  const a = u.actions;
+  if (m === 'move') return a.walk || a.fly || a.idle;
+  if (m === 'idle') return a.idle || a.fly || a.walk;
+  if (m === 'attack') return a.shoot || a.attack;
+  return a[m];
+};
+function play(u, act, once) {
+  if (!act || u.cur === act) return;
+  u.mixer.stopAllAction();
+  act.reset().setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = true; act.play();
+  u.cur = act;
+}
+function stepUnits(dt) {
+  for (const u of units) {
+    u.t += dt;
+    if (mode === 'cycle') {
+      const base = pick(u, 'move'), atk = pick(u, 'attack'), ad = atk ? atk.getClip().duration : 0;
+      const tt = u.t % (2.2 + ad);
+      if (atk && tt >= 2.2) play(u, atk, true); else play(u, base, false);
+    } else {
+      const act = pick(u, mode) || pick(u, 'idle');
+      const once = mode === 'attack' || mode === 'hurt' || mode === 'die';
+      if (once && act && u.t > act.getClip().duration + 0.8) { u.t = 0; u.cur = null; }
+      play(u, act, once);
+    }
+    u.mixer.update(dt);
+  }
+}
+
+// ───────── 特效 ─────────
+const c2 = document.getElementById('c2'), s2 = document.getElementById('s2');
+const r2 = new THREE.WebGLRenderer({ canvas: c2, antialias: true });
+r2.setPixelRatio(Math.min(2, devicePixelRatio));
+const scene2 = new THREE.Scene();
+scene2.background = new THREE.Color(0x141826);
+scene2.add(new THREE.HemisphereLight(0xffffff, 0x334466, 1.6));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), new THREE.MeshStandardMaterial({ color: 0x232a42, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; scene2.add(ground);
+const cam2 = new THREE.PerspectiveCamera(36, 2, 0.1, 100);
+cam2.position.set(0, 4.4, 7.4); cam2.lookAt(0, 0.25, 0.1);   // 距离和游戏里看战场差不多,特效的大小才对
+const world = new THREE.Group(); scene2.add(world);
+const vfx = new VFX(world, () => 0);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const unit = id => ({ card: CARDS[id], id: Math.random() });
+const FX = [
+  ['灵魂球', '噬魂者 · 先蓄力再出手', (a, b) => vfx.projectile(unit('chaos_soulreaver'), {}, a, b, 'chaos'), 1.6],
+  ['酸液抛射', '酸液喷吐者 · 落地留毒池', (a, b) => vfx.projectile(unit('swarm_spitter'), {}, a, V(b.x, 0.15, b.z), 'swarm'), 2.4],
+  ['激光', '侦察无人机', (a, b) => vfx.projectile(unit('mecha_drone'), {}, V(a.x, 1.0, a.z), b, 'mecha'), 1.0],
+  ['轨道炮', '狙击单元', (a, b) => vfx.projectile(unit('mecha_sniper'), {}, a, b, 'mecha'), 1.6],
+  ['曳光弹', '防御炮台 · 双联', (a, b) => vfx.projectile(unit('steel_turret'), {}, a, b, 'steel'), 0.9],
+  ['近距离开枪', '联盟步兵', (a, b) => vfx.melee(CARDS.steel_infantry, V(b.x, 0.45, b.z), { x: 1, z: 0 }, V(b.x - 0.55, 0.45, b.z)), 1.0],
+  ['劈砍弧光', '战术机甲', (a, b) => vfx.melee(CARDS.mecha_walker, V(b.x, 0.45, b.z), { x: 1, z: 0 }, V(b.x - 0.55, 0.45, b.z)), 1.2],
+  ['重击(对比)', '混沌构造体 · 原有', (a, b) => vfx.melee(CARDS.chaos_construct, V(b.x, 0.45, b.z), { x: 1, z: 0 }, V(b.x - 0.55, 0.45, b.z)), 1.3],
+];
+const stations = FX.map(([name, sub, fire, every], i) => {
+  const col = i % 4, row = Math.floor(i / 4);
+  const cx = (col - 1.5) * 2.9, cz = row * 2.5 - 1.3;
+  const a = V(cx - 0.95, 0.45, cz), b = V(cx + 0.95, 0.45, cz);
+  const mk = (p, color, r) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.04, 24), new THREE.MeshBasicMaterial({ color })); m.position.set(p.x, 0.02, p.z); scene2.add(m); };
+  mk(a, 0x3b4a86, 0.16); mk(b, 0x5a3340, 0.2);
+  const dummy = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.32, 4, 12), new THREE.MeshStandardMaterial({ color: 0x4a5270 }));
+  dummy.position.set(b.x + 0.16, 0.3, b.z); scene2.add(dummy);
+  const lab = document.createElement('div'); lab.className = 'lab fx'; lab.innerHTML = `${name}<small>${sub}</small>`; s2.appendChild(lab);
+  return { a, b, fire, every, t: every - 0.3 - i * 0.11, lab, at: V(cx, 0, cz + 0.55) };
+});
+
+function layout() {
+  const w1 = s1.clientWidth, h1 = Math.round(w1 * halfH / halfW);
+  r1.setSize(w1, h1, false); c1.style.height = h1 + 'px';
+  const w2 = s2.clientWidth, h2 = Math.round(w2 * 0.46);
+  r2.setSize(w2, h2, false); c2.style.height = h2 + 'px'; cam2.aspect = w2 / h2; cam2.updateProjectionMatrix();
+  cam1.updateMatrixWorld(); cam2.updateMatrixWorld();   // 第一帧还没渲染时相机矩阵是旧的,标签会算到错的位置
+  const v = new THREE.Vector3();
+  for (const u of units) { v.copy(u.outer.position); v.y -= 0.2; v.project(cam1); u.lab.style.left = (v.x + 1) / 2 * w1 + 'px'; u.lab.style.top = (1 - v.y) / 2 * h1 + 'px'; }
+  for (const st of stations) { v.copy(st.at).project(cam2); st.lab.style.left = (v.x + 1) / 2 * w2 + 'px'; st.lab.style.top = (1 - v.y) / 2 * h2 + 'px'; }
+}
+addEventListener('resize', layout);
+layout();
+document.getElementById('status').textContent = `${units.length} 个单位 · ${FX.length} 种特效`;
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  stepUnits(dt);
+  for (const st of stations) { st.t += dt; if (st.t >= st.every) { st.t = 0; st.fire(st.a, st.b); } }
+  vfx.update(dt, cam2, r2);
+  r1.render(scene1, cam1);
+  r2.render(scene2, cam2);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__showcase = { units, stations, vfx };
+</script>
