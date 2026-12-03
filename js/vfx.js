@@ -151,45 +151,48 @@ const C = c => (c instanceof THREE.Color ? c : new THREE.Color(c));
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // 弹道样式:按发射单位逐个定制(和角色的武器对应);塔按所属势力
-//   kind:shell 炮弹 / tracer 曳光 / laser 瞬间激光 / needle 光针 / plasma 等离子 / arc 闪电 / rail 轨道炮 / acid 酸液 / soul 魂火 / fel 魔焰
+//   kind:shell 炮弹 / tracer 曳光 / laser 瞬间激光 / needle 光针 / plasma 等离子 / arc 闪电 / rail 轨道炮 / acid 酸液 / soul 魂火 / soulorb 灵魂球 / fel 魔焰
+//   charge:出手前在发射点蓄力的秒数(灵魂球:先聚成一团再甩出去);streak:曳光弹拉出的光条长度
 //   impact:命中效果(blast 爆炸 / spark 火花 / acid 酸液飞溅 / soul 魂火 + 吸血回流 / fel 魔焰爆燃)
 const UNIT_SHOTS = {
   steel_artillery: { kind: 'shell', color: 0xffa040, speed: 6, size: 0.3, arc: 0.9, impact: 'blast' },
-  steel_turret: { kind: 'tracer', color: 0xffc060, speed: 15, size: 0.14, twin: true, impact: 'spark' },
-  mecha_drone: { kind: 'laser', color: 0x5af0ff, width: 0.025, impact: 'spark' },
-  mecha_swarmdrone: { kind: 'needle', color: 0x8af8ff, speed: 16, size: 0.09, twin: true, impact: 'spark' },
+  steel_turret: { kind: 'tracer', color: 0xffc060, speed: 17, size: 0.13, twin: true, streak: 0.5, impact: 'spark' },
+  mecha_drone: { kind: 'laser', color: 0x5af0ff, width: 0.028, impact: 'spark' },
+  mecha_swarmdrone: { kind: 'needle', color: 0x8af8ff, speed: 18, size: 0.08, twin: true, streak: 0.32, impact: 'spark' },
   mecha_sentry: { kind: 'plasma', color: 0x5af0ff, speed: 10, size: 0.22, impact: 'spark' },
   mecha_arc: { kind: 'arc', color: 0x8af0ff, impact: 'spark' },
   mecha_sniper: { kind: 'rail', color: 0x5af0ff, impact: 'spark' },
-  swarm_spitter: { kind: 'acid', color: 0x9cff4a, speed: 6.5, size: 0.28, arc: 0.6, impact: 'acid' },
-  chaos_soulreaver: { kind: 'soul', color: 0x6affb0, speed: 7, size: 0.26, arc: 0.15, impact: 'soul' },
+  swarm_spitter: { kind: 'acid', color: 0x9cff4a, speed: 5.2, size: 0.32, arc: 1.15, impact: 'acid' },   // 高抛:弧线明显,落地留一摊毒液
+  chaos_soulreaver: { kind: 'soulorb', color: 0x6affb0, speed: 6, size: 0.3, arc: 0.12, charge: 0.22, impact: 'soul' },
 };
 const TOWER_SHOTS = {
-  steel: { kind: 'tracer', color: 0xffc060, speed: 14, size: 0.2, impact: 'spark' },
+  steel: { kind: 'tracer', color: 0xffc060, speed: 16, size: 0.18, streak: 0.6, impact: 'spark' },
   mecha: { kind: 'laser', color: 0x5af0ff, width: 0.05, impact: 'spark' },
-  swarm: { kind: 'acid', color: 0x9cff4a, speed: 7, size: 0.3, arc: 0.5, impact: 'acid' },
-  chaos: { kind: 'fel', color: 0x6aff6a, speed: 7.5, size: 0.3, arc: 0.25, impact: 'fel' },
+  swarm: { kind: 'acid', color: 0x9cff4a, speed: 6, size: 0.32, arc: 0.9, impact: 'acid' },
+  chaos: { kind: 'soulorb', color: 0x6aff8a, speed: 7, size: 0.34, arc: 0.2, charge: 0.12, impact: 'fel' },
 };
 function projectileStyle(from, faction) {
   const c = from.card;
   if (!c) return TOWER_SHOTS[faction] ?? { kind: 'tracer', color: 0xffe08a, speed: 12, size: 0.2, impact: 'spark' };
   if (UNIT_SHOTS[c.id]) return UNIT_SHOTS[c.id];
   switch (c.faction) {   // 没单独定制的远程单位:按势力兜底
-    case 'steel': return { kind: 'tracer', color: 0xffb050, speed: 14, size: 0.16, impact: 'spark' };
+    case 'steel': return { kind: 'tracer', color: 0xffb050, speed: 16, size: 0.14, streak: 0.45, impact: 'spark' };
     case 'mecha': return { kind: 'plasma', color: 0x5af0ff, speed: 11, size: 0.2, impact: 'spark' };
     case 'swarm': return { kind: 'acid', color: 0x9cff4a, speed: 7, size: 0.24, arc: 0.45, impact: 'acid' };
-    default: return { kind: 'soul', color: 0x5aff9a, speed: 7.5, size: 0.26, arc: 0.2, impact: 'soul' };
+    default: return { kind: 'soulorb', color: 0x5aff9a, speed: 6.5, size: 0.28, arc: 0.15, charge: 0.18, impact: 'soul' };
   }
 }
 
-// 近战:按单位 / 势力区分。heavy 重击(碎石 + 冲击环)、claw 三道爪痕、bite 咬合、slash 刀光
+// 近战:按单位 / 势力区分。heavy 重击(碎石 + 冲击环)、claw 三道爪痕、bite 咬合、slash 刀光、
+//   chop 劈砍弧光(战术机甲:没有武器,靠拳头上的能量劈下去)、gun 近距离开枪(联盟步兵:手里是枪,不该出刀光)
 const MELEE = {
   steel: { color: 0xfff0c0, style: 'slash' }, mecha: { color: 0x5af0ff, style: 'slash' },
   swarm: { color: 0xc8ff6a, style: 'claw' }, chaos: { color: 0xb070ff, style: 'slash', wisps: 0x6affb0 },
 };
 const MELEE_UNIT = {
   steel_tank: { color: 0xffc060, style: 'heavy' }, steel_siege: { color: 0xffa040, style: 'heavy' },
-  mecha_walker: { color: 0x5af0ff, style: 'heavy' },
+  mecha_walker: { color: 0xff8a3a, style: 'chop' },   // 颜色跟拳头上的能量球一致
+  steel_infantry: { color: 0xffd070, style: 'gun' },
   swarm_devourer: { color: 0xc070ff, style: 'bite' },
   chaos_construct: { color: 0x9a5aff, style: 'heavy', wisps: 0x6affb0 },
 };
@@ -429,14 +432,13 @@ export class VFX {
     const c = C(st.color);
     if (st.kind === 'rail') {   // 轨道炮:瞬间一道光 + 残留的细光痕
       this.bolt([fromPos, toPos], st.color, 0.18);
-      this.beamLine(fromPos, toPos, st.color, 0.35, 0.03);
-      this.flash(fromPos.x, fromPos.y, fromPos.z, st.color, 0.55, 0.1);
+      this.laser(fromPos, toPos, st.color, 0.42, 0.04);
+      this.flash(fromPos.x, fromPos.y, fromPos.z, st.color, 0.7, 0.12);
       this.impact(toPos, st, from, fromPos);
       return;
     }
     if (st.kind === 'laser') {  // 激光:瞬间命中的光束
-      this.beamLine(fromPos, toPos, st.color, 0.14, st.width);
-      this.flash(fromPos.x, fromPos.y, fromPos.z, st.color, 0.3, 0.08);
+      this.laser(fromPos, toPos, st.color, 0.2, st.width);
       this.impact(toPos, st, from, fromPos);
       return;
     }
@@ -445,6 +447,11 @@ export class VFX {
       this.bolt([fromPos, mid, toPos], st.color, 0.2);
       this.sparks(fromPos.x, fromPos.y, fromPos.z, st.color, 4, 1.2, 0.07, 0.2);
       this.impact(toPos, st, from, fromPos);
+      return;
+    }
+    if (st.charge && !from.__charged) {   // 灵魂球:先在发射点聚成一团,再甩出去
+      this.chargeOrb(fromPos, st);
+      this.later(st.charge, () => { from.__charged = true; try { this.projectile(from, to, fromPos, toPos, faction); } finally { from.__charged = false; } });
       return;
     }
     const shots = st.twin ? [-1, 1] : [0];   // 双联:左右两发,稍微错开
@@ -457,7 +464,20 @@ export class VFX {
       core.scale.setScalar(st.size * (st.kind === 'plasma' ? 2.8 : 2.2));
       core.visible = false;
       this.world.add(core);
-      this.projectiles.push({ core, a, b, t: -i * 0.06, dur: Math.max(0.08, a.distanceTo(b) / st.speed), st, from, fromPos: a, done: false, last: a.clone() });
+      const extra = [];
+      let streak = null, halo = null;
+      if (st.streak) {   // 曳光弹:一根沿飞行方向的光条(头粗尾细),比一串光点更像子弹
+        const g = new THREE.CylinderGeometry(st.size * 0.16, st.size * 0.03, 1, 5, 1, true);
+        g.translate(0, -0.5, 0);   // 原点在弹头,往后拖
+        streak = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending }));
+        streak.visible = false; this.world.add(streak); extra.push(streak);
+        core.scale.setScalar(st.size * 1.5);
+      }
+      if (st.kind === 'soulorb') {   // 灵魂球:亮芯外面套一层紫色光晕
+        halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: textures().glow, color: C(0xb070ff), transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending }));
+        halo.visible = false; this.world.add(halo); extra.push(halo);
+      }
+      this.projectiles.push({ core, streak, halo, extra, a, b, t: -i * 0.06, dur: Math.max(0.08, a.distanceTo(b) / st.speed), st, from, fromPos: a, done: false, last: a.clone() });
     });
   }
   stepProjectile(p, dt) {
@@ -468,9 +488,24 @@ export class VFX {
     const pos = new THREE.Vector3().lerpVectors(p.a, p.b, k);
     pos.y += Math.sin(k * Math.PI) * (st.arc || 0) * p.a.distanceTo(p.b) * 0.35;
     if (st.kind === 'soul') { const a = p.t * 18; pos.x += Math.cos(a) * 0.08; pos.z += Math.sin(a) * 0.08; pos.y += Math.sin(a * 0.7) * 0.04; }   // 魂火螺旋着飞
+    if (st.kind === 'acid') p.core.scale.setScalar(st.size * 2.2 * (1 + 0.18 * Math.sin(p.t * 26)));   // 酸液团飞行中一鼓一鼓
     p.core.position.copy(pos);
+    if (p.streak) {
+      const d = new THREE.Vector3().subVectors(p.b, p.a).normalize();
+      p.streak.visible = true;
+      p.streak.position.copy(pos);
+      p.streak.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+      p.streak.scale.set(1, Math.min(st.streak, pos.distanceTo(p.a) + 0.02), 1);
+    }
+    if (p.halo) {
+      p.halo.visible = true;
+      p.halo.position.copy(pos);
+      p.halo.scale.setScalar(st.size * (3.6 + 0.5 * Math.sin(p.t * 22)));
+      p.core.scale.setScalar(st.size * (1.9 + 0.25 * Math.sin(p.t * 31)));
+    }
     switch (st.kind) {   // 拖尾:按弹种区分
-      case 'tracer': case 'needle':   // 曳光 / 光针:沿飞行方向拉出一串亮点
+      case 'tracer': case 'needle':   // 曳光 / 光针:有光条的只留一点余辉,没有的沿飞行方向拉出一串亮点
+        if (p.streak) { if (Math.random() < 0.5) this.glow.emit(p.last.x, p.last.y, p.last.z, 0, 0, 0, c, st.size * 0.5, 0.1); break; }
         for (let i = 1; i <= 3; i++) {
           const q = p.last.clone().lerp(pos, i / 3);
           this.glow.emit(q.x, q.y, q.z, 0, 0, 0, c, st.size * (0.5 + i * 0.15), 0.08);
@@ -482,7 +517,11 @@ export class VFX {
         break;
       case 'acid':
         this.glow.emit(pos.x, pos.y, pos.z, rnd(-0.1, 0.1), 0, rnd(-0.1, 0.1), c, st.size * 0.6, 0.22, { drag: 3 });
-        if (Math.random() < 0.45) this.glow.emit(pos.x, pos.y, pos.z, 0, -0.4, 0, c, 0.08, 0.45, { grav: 6 });   // 滴落
+        if (Math.random() < 0.6) this.glow.emit(pos.x, pos.y, pos.z, 0, -0.4, 0, c, 0.08, 0.45, { grav: 6 });   // 滴落
+        break;
+      case 'soulorb':   // 灵魂球:绿紫相间的魂火拖尾,偶尔甩出一缕往上飘
+        for (let i = 0; i < 2; i++) this.glow.emit(pos.x + rnd(-0.05, 0.05), pos.y + rnd(-0.05, 0.05), pos.z + rnd(-0.05, 0.05), rnd(-0.2, 0.2), rnd(0, 0.35), rnd(-0.2, 0.2), Math.random() < 0.55 ? c : C(0xb070ff), st.size * 0.55, 0.4, { drag: 2 });
+        if (Math.random() < 0.3) this.glow.emit(pos.x, pos.y, pos.z, rnd(-0.1, 0.1), rnd(0.6, 1.0), rnd(-0.1, 0.1), C(0xd8ffe8), 0.07, 0.5, { drag: 1 });
         break;
       case 'soul':
         this.glow.emit(pos.x, pos.y, pos.z, rnd(-0.15, 0.15), rnd(0, 0.3), rnd(-0.15, 0.15), Math.random() < 0.5 ? c : C(0xb070ff), st.size * 0.6, 0.35, { drag: 2 });
@@ -498,6 +537,7 @@ export class VFX {
     if (k >= 1) {
       p.done = true;
       p.core.parent?.remove(p.core); p.core.material.dispose();
+      for (const o of p.extra || []) { o.parent?.remove(o); o.geometry?.dispose(); o.material.dispose(); }
       this.impact(p.b, st, p.from, p.fromPos);
     }
   }
@@ -518,11 +558,18 @@ export class VFX {
           const a = Math.random() * Math.PI * 2, sp = rnd(0.6, 1.6);
           this.glow.emit(pos.x, pos.y, pos.z, Math.cos(a) * sp, rnd(0.8, 1.8), Math.sin(a) * sp, C(color), 0.09, 0.5, { grav: 7 });
         }
-        this.ring(pos.x, pos.z, 0.15, 0.55, color, 0.9, 0.5);
+        this.ring(pos.x, pos.z, 0.15, 0.6, color, 0.5, 0.6);
+        // 地上一摊毒液:先铺开,冒几秒泡再淡掉
+        this.decal(pos.x, pos.z, 0.34, textures().glow, color, { life: 1.8, opacity: 0.55, lift: 0.04, grow: 0.5 });
+        this.decal(pos.x, pos.z, 0.2, textures().glow, 0xe8ffb0, { life: 1.0, opacity: 0.4, lift: 0.05, grow: 0.3 });
+        for (let i = 1; i <= 4; i++) this.later(i * 0.28, () => { const a = Math.random() * Math.PI * 2, r = rnd(0, 0.28);
+          this.glow.emit(pos.x + Math.cos(a) * r, this.gy(pos.x, pos.z) + 0.05, pos.z + Math.sin(a) * r, 0, rnd(0.25, 0.5), 0, C(color), rnd(0.06, 0.1), 0.5, { drag: 1 }); });
         break;
       case 'soul': {  // 魂火:绿紫闪光 + 灵魂光点飞回发射者(表现吸血)
-        this.flash(pos.x, pos.y, pos.z, color, 0.6, 0.15);
-        this.sparks(pos.x, pos.y, pos.z, 0xb070ff, 6, 1.2, 0.09, 0.3);
+        this.flash(pos.x, pos.y, pos.z, color, 0.85, 0.18);
+        this.flash(pos.x, pos.y, pos.z, 0xb070ff, 1.2, 0.26);
+        this.sparks(pos.x, pos.y, pos.z, 0xb070ff, 8, 1.4, 0.09, 0.32);
+        for (let i = 0; i < 5; i++) this.glow.emit(pos.x, pos.y, pos.z, rnd(-0.3, 0.3), rnd(0.6, 1.2), rnd(-0.3, 0.3), C(color), 0.1, 0.6, { drag: 1 });   // 散开的魂火往上飘
         if (from?.card?.lifesteal && fromPos) {
           const back = new THREE.Vector3().subVectors(fromPos, pos);
           for (let i = 0; i < 6; i++) {
@@ -551,8 +598,51 @@ export class VFX {
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(b, a).normalize());
     return this.add(m, life, k => { m.material.opacity = 0.95 * k; m.scale.set(0.5 + 0.5 * k, 1, 0.5 + 0.5 * k); });
   }
-  // 近战命中:刀光 / 爪痕 / 咬合 / 重击,按单位和势力区分;dir 是攻击方向(单位向量)
-  melee(card, pos, dir) {
+  // 激光束:白色亮芯 + 彩色外层 + 两端光斑;前 40% 时间保持全亮再淡出(原来一闪就没,看不清是从谁打到谁)
+  laser(a, b, color, life = 0.2, width = 0.03) {
+    const len = a.distanceTo(b), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(b, a).normalize());
+    const mk = (w, col, op) => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(w, w, len, 6, 1, true), new THREE.MeshBasicMaterial({ color: C(col), transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending }));
+      m.position.copy(a).lerp(b, 0.5); m.quaternion.copy(q);
+      return this.add(m, life, k => { const v = Math.min(1, k / 0.6); m.material.opacity = op * v; m.scale.set(0.35 + 0.65 * v, 1, 0.35 + 0.65 * v); });
+    };
+    mk(width * 2.6, color, 0.55);
+    mk(width * 0.9, 0xffffff, 0.95);
+    this.flash(a.x, a.y, a.z, color, width * 14, life * 0.8);
+    this.flash(b.x, b.y, b.z, 0xffffff, width * 10, life * 0.7);
+    this.flash(b.x, b.y, b.z, color, width * 20, life);
+  }
+  // 灵魂球蓄力:发射点聚起一团光,周围的魂火往里吸
+  chargeOrb(pos, st) {
+    const life = st.charge + 0.05;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: textures().glow, color: C(st.color), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    s.position.copy(pos);
+    this.add(s, life, k => { const t = 1 - k; s.scale.setScalar(st.size * (0.4 + 2.2 * t)); s.material.opacity = 0.4 + 0.6 * t; });
+    for (let i = 0; i < 9; i++) {
+      const a = Math.random() * Math.PI * 2, e = rnd(-0.6, 0.9), r = rnd(0.3, 0.5), t = rnd(0.6, 1) * st.charge;
+      const dx = Math.cos(a) * Math.cos(e) * r, dy = Math.sin(e) * r, dz = Math.sin(a) * Math.cos(e) * r;
+      this.glow.emit(pos.x + dx, pos.y + dy, pos.z + dz, -dx / t, -dy / t, -dz / t, Math.random() < 0.5 ? C(st.color) : C(0xb070ff), 0.09, t);
+    }
+  }
+  // 劈砍弧光:一道竖着的月牙,从上往前下方扫过去
+  chopArc(pos, dir, color, radius = 0.5) {
+    const f = new THREE.Vector3(dir.x, 0, dir.z).normalize(), up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3().crossVectors(f, up);
+    const base = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(f, up, side));
+    const mk = (r0, r1, col, op) => {
+      const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 20, 1, -0.5, 1.9),
+        new THREE.MeshBasicMaterial({ color: C(col), transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      m.position.set(pos.x - f.x * radius * 0.7, pos.y - 0.05, pos.z - f.z * radius * 0.7);
+      return this.add(m, 0.24, k => {
+        const t = 1 - k, sw = 1 - Math.min(1, t / 0.45);   // 前 45% 的时间扫下来,之后原地淡出
+        m.quaternion.copy(base).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), sw * 1.5));
+        m.material.opacity = op * Math.min(1, k * 1.8); m.scale.setScalar(1 + 0.25 * t);
+      });
+    };
+    mk(radius * 0.72, radius, color, 0.9);
+    mk(radius * 0.86, radius * 0.97, 0xfff4e0, 0.95);
+  }
+  // 近战命中:刀光 / 爪痕 / 咬合 / 重击 / 劈砍 / 开枪,按单位和势力区分;dir 是攻击方向(单位向量);fromPos 是攻击者身体的位置(开枪要用)
+  melee(card, pos, dir, fromPos) {
     const m = MELEE_UNIT[card?.id] ?? MELEE[card?.faction] ?? MELEE.steel;
     const { x, y, z } = pos;
     switch (m.style) {
@@ -567,6 +657,23 @@ export class VFX {
         this.flash(x, y, z, m.color, 0.8, 0.16);
         this.debris(x, y, z, 0x60d040, 6, 1.6);
         break;
+      case 'chop':   // 劈砍:弧光扫下来,落点一圈冲击 + 火花(比重击轻,没有碎石)
+        this.chopArc(pos, dir, m.color, 0.5);
+        this.later(0.1, () => {
+          this.flash(x, y - 0.1, z, m.color, 0.75, 0.16);
+          this.ring(x, z, 0.08, 0.6, m.color, 0.3);
+          this.sparks(x, y - 0.1, z, m.color, 9, 2.2, 0.09, 0.3);
+        });
+        break;
+      case 'gun': {  // 近距离开枪:枪口火光 + 一道很短的曳光 + 命中火花
+        const a = fromPos ? new THREE.Vector3(fromPos.x + dir.x * 0.22, fromPos.y + 0.02, fromPos.z + dir.z * 0.22) : new THREE.Vector3(x - dir.x * 0.4, y, z - dir.z * 0.4);
+        const b = new THREE.Vector3(x, y, z);
+        this.flash(a.x, a.y, a.z, m.color, 0.42, 0.07);
+        this.flash(a.x, a.y, a.z, 0xffffff, 0.2, 0.05);
+        this.beamLine(a, b, m.color, 0.07, 0.012);
+        this.sparks(x, y, z, m.color, 5, 1.6, 0.07, 0.22);
+        break;
+      }
       case 'heavy':  // 重击:闪光 + 碎石 + 地面冲击环
         this.flash(x, y, z, m.color, 0.9, 0.18);
         this.debris(x, y - 0.2, z, 0x5a5048, 7, 2.2);

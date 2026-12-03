@@ -23,7 +23,8 @@ const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quatern
 // 生成一把挂好的武器(返回挂点 Group;材质是克隆的,便于受击白闪 / 死亡淡出)
 // root:角色模型根节点;charH:角色在 root 空间里的身高;src:武器 glTF 的 scene
 export function attachWeapon(root, charH, spec, src) {
-  const bone = findHand(root, spec.hand);
+  // spec.bone:挂到指定名字的骨头上(构造体 / 自爆邪徒的光球挂在 fx_orb 上,球的大小由这根骨头在动作里的缩放决定);否则挂到手骨
+  const bone = spec.bone ? root.getObjectByName(spec.bone) : findHand(root, spec.hand);
   if (spec.fx === 'orb' && !src) src = makeOrb(spec.color ?? 0x60ff70);   // 程序化道具:发光能量球(自爆邪徒的爆弹)
   if (!bone || !src) return null;
   const w = src.clone(true);

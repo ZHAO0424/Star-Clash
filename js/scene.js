@@ -36,7 +36,20 @@ function clipKey(name) {
   return null;
 }
 
+// 角色本体的包围盒(蒙皮后的真实顶点),不算手里的武器:
+//   武器现在是随模型一起导出的(挂在手骨下面,节点名 weapon_*)。两米多的法杖、举着的旗子算进去的话,
+//   身高会被量大、整个角色被缩小;杖尾比脚低时还会被当成「脚底」把角色往上顶
+function bodyBox(root, box) {
+  const held = [];
+  root.traverse(o => { if (/^weapon_/.test(o.name) && o.parent) held.push([o, o.parent]); });
+  for (const [o] of held) o.removeFromParent();
+  box.setFromObject(root, true);
+  for (const [o, parent] of held) parent.add(o);
+  return box;
+}
+
 const SIDE_COLOR = { p: 0x4aa8ff, e: 0xff5a4a };
+const SPLASH_COLOR = { steel: 0xffb060, mecha: 0x5af0ff, swarm: 0x9cff4a, chaos: 0x8a5aff };
 const SHAKE_T = 0.1, SHAKE_AMP = 0.06;   // 部署降临的桌面震屏:时长(秒)/ 幅度(相机位移,XR 里不震)
 const SHAKE_OFF = new THREE.Vector3();
 const UNIT_R = 0.22;
@@ -1474,7 +1487,7 @@ export class BattleScene {
     // 尺寸按蒙皮后的真实顶点算(Tripo 的骨架节点常带缩放,直接取几何体包围盒会大几十倍);每个模型只算一次
     if (!entry.box) {
       root.updateMatrixWorld(true);
-      entry.box = new THREE.Box3().setFromObject(root, true);
+      entry.box = bodyBox(root, new THREE.Box3());
     }
     const box = entry.box;
     const size = box.getSize(new THREE.Vector3());
@@ -1542,7 +1555,7 @@ export class BattleScene {
           for (let i = 0; i < 16; i++) {
             probe.setTime(clip.duration * i / 16);
             outer.updateMatrixWorld(true);
-            lows.push(bb.setFromObject(root, true).min.y);
+            lows.push(bodyBox(root, bb).min.y);
           }
           act.stop();
           lows.sort((a, b) => a - b);
@@ -2317,7 +2330,8 @@ export class BattleScene {
             const r = (to.radius || 0.2) * 0.7;
             const pos = new THREE.Vector3(to.x - dx / len * r, this.bodyY(to), to.z - dz / len * r);
             const card = ev.from.card;
-            v.later(0.08, () => v.melee(card, pos, { x: dx / len, z: dz / len }));
+            const fromPos = this.bodyPos(ev.from);
+            v.later(0.08, () => v.melee(card, pos, { x: dx / len, z: dz / len }, fromPos));
           }
           break;
         }
@@ -2397,7 +2411,7 @@ export class BattleScene {
           this.previewDescents.push({ x: ev.x, z: ev.z, cardId: ev.card.id, at: now });
           break;
         case 'splash':
-          v.ring(ev.x, ev.z, 0.1, ev.radius + 0.2, 0xffb060, 0.35);
+          v.ring(ev.x, ev.z, 0.1, ev.radius + 0.2, SPLASH_COLOR[ev.faction] ?? 0xffb060, 0.35);   // 溅射范围圈跟着势力走(原来虫族的酸液也是橙色)
           break;
         case 'chain': {
           const pts = ev.points.map(p => ({ x: p.x, y: this.heightAt(p.x, p.z) + (p.air ? 1.1 : 0.45), z: p.z }));

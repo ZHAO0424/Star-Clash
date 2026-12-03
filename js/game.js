@@ -710,7 +710,7 @@ export class Game {
         if (o === target || o.dead || o.side === u.side || !this.canHit(u, o)) continue;
         if (dist2(o, target) <= c.splash + o.radius) dealt += this.damage(o, dmg, u);
       }
-      this.events.push({ type: 'splash', x: target.x, z: target.z, radius: c.splash });
+      this.events.push({ type: 'splash', x: target.x, z: target.z, radius: c.splash, faction: c.faction });   // faction 只给画面选颜色用
     }
     if (c.chain) {
       const hit = [target];
