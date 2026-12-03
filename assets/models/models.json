@@ -14,7 +14,10 @@
  "steel_tank": {
   "file": "steel_tank.glb",
   "rig": "rigid",
-  "clips": [],
+  "clips": [
+   "idle",
+   "walk"
+  ],
   "yaw": -1.5708
  },
  "steel_shield": {
@@ -418,13 +421,20 @@
  "steel_artillery": {
   "file": "steel_artillery.glb",
   "rig": "rigid",
-  "clips": [],
+  "clips": [
+   "idle",
+   "walk"
+  ],
   "yaw": -1.5708
  },
  "steel_siege": {
   "file": "steel_siege.glb",
   "rig": "rigid",
-  "clips": [],
+  "clips": [
+   "attack",
+   "idle",
+   "walk"
+  ],
   "yaw": -1.5708
  },
  "mecha_drone": {

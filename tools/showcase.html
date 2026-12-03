@@ -25,7 +25,7 @@
   <span style="margin-left:auto;color:#8f9ac0" id="status">加载中…</span>
 </header>
 <h2>角色动作</h2>
-<p class="note">这次从 Blender 导回游戏的 28 个单位。没有某段动作的单位(比如建筑没有走路)会停在待机。坦克、火炮、钻车这次没改,不在这里。</p>
+<p class="note">从 Blender 导回游戏的 31 个单位。没有某段动作的单位(比如建筑没有走路)会停在待机。</p>
 <div class="stage" id="s1"><canvas id="c1"></canvas></div>
 <h2>攻击特效</h2>
 <p class="note">每格左边是出手点,右边是目标,循环播放。和游戏里用的是同一份特效代码。</p>
@@ -42,7 +42,7 @@ import { CARDS } from '../js/cards.js';
 const meta = await (await fetch('../assets/models/models.json')).json();
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const UNITS = [
-  'steel_infantry', 'steel_shield', 'steel_banner', 'steel_turret', 'mecha_walker', 'mecha_arc', 'mecha_sniper',
+  'steel_infantry', 'steel_shield', 'steel_banner', 'steel_tank', 'steel_artillery', 'steel_siege', 'steel_turret', 'mecha_walker', 'mecha_arc', 'mecha_sniper',
   'mecha_drone', 'mecha_swarmdrone', 'mecha_sentry', 'mecha_factory', 'swarm_worker', 'swarm_warrior', 'swarm_devourer',
   'swarm_brood', 'swarm_mother', 'swarm_spitter', 'swarm_flyer', 'swarm_hive', 'swarm_cocoon', 'chaos_warrior',
   'chaos_zealot', 'chaos_berserker', 'chaos_soulreaver', 'chaos_construct', 'chaos_wraith', 'chaos_bats', 'chaos_obelisk',
