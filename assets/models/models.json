@@ -43,7 +43,8 @@
    "slash",
    "walk"
   ],
-  "yaw": -1.5708
+  "yaw": -1.5708,
+  "muteTracks": "(Pinky|Ring|Mid|Index|Thumb)\\d"
  },
  "steel_banner": {
   "file": "steel_banner.glb",
@@ -215,7 +216,8 @@
    "idle",
    "walk"
   ],
-  "yaw": -1.5708
+  "yaw": -1.5708,
+  "muteTracks": "0_Right_Limb_[01]\\.quaternion"
  },
  "swarm_brood": {
   "file": "swarm_brood.glb",

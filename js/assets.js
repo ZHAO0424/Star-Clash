@@ -350,6 +350,9 @@ export function unitModel(id) {
       load(`assets/models/${meta.file || id + '.glb'}`),
       ...(meta.weapons || []).map(w => (w.fx ? null : weaponScene(w.id))),   // fx 道具(如能量球)由代码生成,不下载
     ]).then(([g, ...ws]) => {
+      // muteTracks(models.json,正则):去掉这些骨骼的动画轨道,骨骼停在绑定姿势。用于自动绑骨把非人形模型的部件
+      // 绑到了人形手指 / 预设步态的骨骼上、动画一放就扭(虫群战斗虫的爪须挂在手指骨上;孵化母虫的六足预设只甩右前腿)
+      if (meta.muteTracks) { const re = new RegExp(meta.muteTracks); for (const c of g.animations) c.tracks = c.tracks.filter(t => !re.test(t.name)); }
       e.gltf = g;
       e.weapons = (meta.weapons || []).map((spec, i) => ({ spec, scene: ws[i] })).filter(w => w.scene || w.spec.fx);
       e.ready = true;
