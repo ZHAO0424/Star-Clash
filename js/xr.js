@@ -4,7 +4,7 @@
 //   确认前松手 / 退回确认线后松手 = 放回。纯函数在 xr-drop.js。手部射线只点按钮 / 面板,不再抓牌
 //
 // 空间布局(anchor = 进入 XR 时用户头部位置 + 朝向):
-//   战场  :头下 60cm、前方 85cm(第七轮),「小」档约 0.54m × 0.75m 的桌面
+//   战场  :头下 55cm、前方 80cm(BOARD_DROP / BOARD_CENTER_DISTANCE),「小」档约 0.54m × 0.75m 的桌面
 //   手牌  :贴在棋盘近边前 3cm,上沿紧贴"眼 → 近边"视线下方 2.5°(绝不挡棋盘),正对眼睛(cardRowPose);
 //           一排 5 张,整行 0.8 倍;能量条在手牌下面
 //   HUD   :战场远端上方
@@ -32,6 +32,8 @@ const PINCH_ON = 0.022;      // 指尖距离 < 2.2cm 视为捏合
 const PINCH_OFF = 0.038;     // > 3.8cm 视为松开(滞回,防抖)
 // 手牌带 / 抬起确认 / 落点增益见 xr-drop.js(HAND_BAND / LIFT / DROP_GAIN)
 const UPGRADE_PICK_RADIUS = 0.09;   // 强化面板近手点选半径(沿用原 6cm × 1.5)
+const UPGRADE_ABOVE = 0.14;         // 强化面板中心在手牌行中心上方多少(沿行的斜面):牌上沿 5cm + 空隙 3.5cm + 面板半高 5.5cm
+const BAND_LOCK_MS = 600;           // 强化选完回到战斗后,这段时间内手牌带不选牌(选强化的那一下不会顺手抓起下面的牌)
 const OUT_HINT_DELAY_MS = 300;  // 手柄拖着牌连续 0.3s 没落点才显示「超出战场」
 const PUT_BACK_RADIUS = 0.06;// 手柄松手时射线离牌原来的槽位 6cm 内 = 放回去,静默退回,不提示
 const CARD_LIFT = 0.015;     // 第十轮:手牌带里选中的牌抬起 1.5cm(沿牌面向上)
@@ -44,7 +46,7 @@ const CARD_W = 0.072, CARD_H = 0.1, CARD_GAP = 0.082;
 // 第十三轮实测:要更俯视 / 更小 → 缩放各降 0.004,中心更近 5cm、更低 5cm(中心视线俯角 35° → 39°)
 const BOARD_SCALES = { small: 0.034, standard: 0.042, large: 0.050 };   // 第七轮 0.038 / 0.046 / 0.054;更早 0.044 / 0.052 / 0.060
 const BOARD_CENTER_DISTANCE = 0.80;   // 战场中心离头的水平距离(第七轮:原 0.72)
-const BOARD_DROP = 0.65;              // 战场中心在头下多少(第七轮:原 0.50)
+const BOARD_DROP = 0.55;              // 战场中心在头下多少(2026-12-07 实测 0.65 太低 → 抬 10cm;第十三轮为了更俯视从 0.60 调到 0.65,再高中心俯角会小于 35°)
 // 标准档 HUD 距离:按中心距离 + 中档半纵深推出远边,再往外 3cm(第十三轮改为推算,调棋盘位置时不用再手改)
 const HUD_BASE_DISTANCE = BOARD_CENTER_DISTANCE + (ARENA.hz + ARENA.rim) * BOARD_SCALES.standard + 0.03;
 const POSTER_WIDTH = 0.56;
@@ -301,7 +303,8 @@ export class XRControls {
 
     // 强化面板
     this.upgradeGroup = new THREE.Group();
-    this.upgradeGroup.position.set(0, -0.34, -0.5);   // 第十二轮实测:再低 10cm
+    this.upgradeGroup.visible = false;   // 初始隐藏:refreshPanels 靠「上一帧可见、这一帧不是强化阶段」判断强化刚结束
+    // 位置每帧跟着手牌行(updateCardRow):在牌的正上方、和牌同一斜度(2026-12-07,原来固定在前方 50cm 偏高)
     this.ui.add(this.upgradeGroup);
     this.upgrades = [];
     for (let i = 0; i < 3; i++) {
@@ -317,6 +320,7 @@ export class XRControls {
     this.upgradeClock = makePanel(0.30, 0.049, 720, 128);
     this.upgradeClock.mesh.position.y = 0.093;
     this.upgradeGroup.add(this.upgradeClock.mesh);
+    this.cardRowNoDepthTest();
     this.upgradeFor = null;
 
     // 结束面板
@@ -584,8 +588,9 @@ export class XRControls {
 
   // 手牌行的面板不做深度测试(仍写深度):凹凸的棋盘边框 / 地形 / 装饰挡不住手牌;
   // 半透明手在面板之后画、读深度,手和牌的前后遮挡不受影响
+  // 强化面板现在也贴着棋盘近边(手牌上方),同样处理
   cardRowNoDepthTest() {
-    this.cardRow.traverse(o => { if (o.material) o.material.depthTest = false; });
+    for (const g of [this.cardRow, this.upgradeGroup]) g?.traverse(o => { if (o.material) o.material.depthTest = false; });
   }
 
   immersiveBackground() {
@@ -1271,6 +1276,7 @@ export class XRControls {
     if (st.side === 'left') return null;   // 第十三轮:右手为主,左手不选牌、不抓牌(也就不会残留高亮)
     const game = this.cb.getGame();
     if (!['battle', 'prep'].includes(game?.phase) || !this.isVisibleForInput(this.cardRow)) return null;
+    if (performance.now() < this.bandLockUntil) return null;
     const center = this.viewPoint(this.cardRow.getWorldPosition(new THREE.Vector3()));
     const xs = this.cards.map((card, i) => (this.canGrab(game, i, st)
       ? this.viewPoint(this.cardRow.localToWorld(card.home.clone())).x - center.x : null));
@@ -1708,6 +1714,11 @@ export class XRControls {
     this.cardRow.visible = battle;
     this.trash.mesh.visible = !guide;
     this.hud.mesh.visible = !guide;
+    // 强化阶段刚结束:手牌带锁一小会儿(BAND_LOCK_MS),捏着的手要先松开
+    if (this.upgradeGroup.visible && game.phase !== 'upgrade') {
+      this.bandLockUntil = performance.now() + BAND_LOCK_MS;
+      for (const st of this.inputs) { st.hover = -1; if (st.pinched) st.waitForOpen = true; }
+    }
     this.upgradeGroup.visible = game.phase === 'upgrade';
     const waiting = this.upgradeGroup.visible && Boolean(game.upgrade?.picked?.p);
     this.upgrades.forEach(panel => { panel.mesh.visible = !waiting; });
@@ -1826,6 +1837,10 @@ export class XRControls {
     this.cardRow.position.y += (pose.y - this.cardRow.position.y) * k;
     this.cardRow.position.z += (pose.z - this.cardRow.position.z) * k;
     this.cardRow.rotation.x += (pose.tilt - this.cardRow.rotation.x) * k;
+    // 强化面板:沿手牌行的「上」方向抬 UPGRADE_ABOVE,斜度相同
+    const tilt = this.cardRow.rotation.x;
+    this.upgradeGroup.rotation.x = tilt;
+    this.upgradeGroup.position.set(0, this.cardRow.position.y + Math.cos(tilt) * UPGRADE_ABOVE, this.cardRow.position.z + Math.sin(tilt) * UPGRADE_ABOVE);
   }
 
   refreshFirstMatch(guide) {

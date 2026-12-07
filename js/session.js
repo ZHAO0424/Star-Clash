@@ -19,7 +19,8 @@ export class LocalSession {
     this.sceneId = sceneId;
     this.config = { faction, deck, enemyFaction, enemyDeck, difficulty, sceneId };
     this.game = new Game(faction, enemyFaction, { p: deck, e: enemyDeck }, { sceneId, prep });
-    this.ai = new SimpleAI(this.game, 'e', { level: difficulty });
+    this.ai = new SimpleAI(this.game, 'e', { level: difficulty, waitFirst: true });
+    if (difficulty === 'basic') this.game.e.manaRegen *= 0.8;   // 简单:电脑回蓝慢 20%(新手友好)
     this.opName = t({ basic: 'aiEasy', normal: 'aiNormal', smart: 'aiHard' }[difficulty] || 'aiNormal');
   }
   tick(dt) { this.game.tick(dt); this.ai.tick(dt); }

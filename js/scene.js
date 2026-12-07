@@ -22,6 +22,28 @@ import { setupLook, LOOK, applyEnv, castShadows, receiveShadows, blobShadow } fr
 const TMP_COLOR = new THREE.Color();
 const easeOutBack = t => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
 const LOOP_CLOSED = new WeakSet();   // 已做过首尾对齐的动画片段
+const ROOT_CENTERED = new WeakSet();   // 已做过根骨水平对齐的动画片段
+// 根骨水平对齐(2026-12-07):自动绑骨导出的各片段里,根骨(髋)的水平位置各不相同 ——
+//   站立比行走 / 攻击偏出身高的 15–30%(混沌战士站姿偏 18%、魔像 24%),走 ↔ 站 ↔ 攻击一切换整个身体就横移一下。
+//   每个片段按首帧把根骨的水平位置对齐到绑定姿势(模型摆放、占地都按绑定姿势算的),片段内的前冲 / 摆动原样保留。
+//   root 必须是绑定姿势、矩阵已更新;片段和模型的所有实例共用,只改一次
+function centerRootMotion(root, clip) {
+  let best = null, depth = Infinity;
+  for (const tr of clip.tracks) {
+    if (!tr.name.endsWith('.position')) continue;
+    const bone = root.getObjectByName(tr.name.slice(0, tr.name.lastIndexOf('.')));
+    if (!bone?.parent) continue;
+    let d = 0;
+    for (let o = bone; o.parent; o = o.parent) d++;
+    if (d < depth) { depth = d; best = { tr, bone }; }
+  }
+  if (!best) return;
+  const { tr, bone } = best, v = tr.values;
+  const up = new THREE.Vector3(0, 1, 0).transformDirection(bone.parent.matrixWorld.clone().invert());   // 世界「上」在父骨坐标里
+  const delta = new THREE.Vector3(v[0], v[1], v[2]).sub(bone.position);
+  delta.addScaledVector(up, -delta.dot(up));   // 只去水平分量,上下起伏不动
+  for (let i = 0; i < v.length; i += 3) { v[i] -= delta.x; v[i + 1] -= delta.y; v[i + 2] -= delta.z; }
+}
 // Tripo 动画片段名 → 状态机用的键
 function clipKey(name) {
   const n = (name || '').toLowerCase();
@@ -322,7 +344,12 @@ export class BattleScene {
     const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j;
     const d = h.data, n = h.nx;
     const a = d[j * n + i], b = d[j * n + i + 1], c = d[(j + 1) * n + i], e = d[(j + 1) * n + i + 1];
-    return (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + e * tx) * tz;
+    const y = (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + e * tx) * tz;
+    const L = this.altarLift;   // 祭坛凸起(addAltar 实测)
+    if (!L) return y;
+    const r = Math.hypot(x - L.x, z - L.z) / L.step, k = Math.floor(r);
+    if (k >= L.data.length - 1) return y;
+    return Math.max(y, L.data[k] + (L.data[k + 1] - L.data[k]) * (r - k));
   }
 
   // 把一个水平的平面网格(圆环 / 圆盘 / 平面)逐顶点贴到地形上。
@@ -361,6 +388,7 @@ export class BattleScene {
     this.view = { ...DEFAULT_VIEW };   // 新的一局 / 换场景:桌面视角恢复默认
     this.terrain = t;
     this.hm = t?.hm ?? null;
+    this.altarLift = null;
     this.buildBoard();
     this.setSky(t?.sky ?? null);
     if (this.insets) this.fitCamera();
@@ -635,13 +663,32 @@ export class BattleScene {
       const m = g.scene, box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3());
       const k = (N.r * 1.7) / Math.max(size.x, size.z);   // 祭坛直径 ≈ 占领圈直径的 85%
       m.scale.setScalar(k);
-      // 台面(最宽处大约在模型高度的 55%)对齐地面,悬浮的岩石底部埋进地里
+      // 先按「台面在模型高度 55% 处」粗放,悬浮的岩石底部埋进地里
       m.position.set(N.x - (box.min.x + box.max.x) / 2 * k, y - (box.min.y + size.y * 0.5) * k, N.z - (box.min.z + box.max.z) / 2 * k);
+      // 再实测台面:半径 0.6·r 一圈向下打射线取中位数,把台面压到正好等于地面高度(原来高出 13cm,站上去的单位陷进台面)
+      const deck = this.altarTops(m, N, [N.r * 0.6]).sort((a, b) => a - b);
+      if (deck.length) m.position.y += y - deck[deck.length >> 1];
+      // 台面以上凸起的部分(中间托着星核的柱座)记成径向高度,heightAt 取它和地形的较高者:单位走过去会踩上去,不会穿进去
+      const step = 0.05, radii = Array.from({ length: Math.ceil(N.r * 0.9 / step) + 1 }, (_, i) => i * step);
+      this.altarLift = { x: N.x, z: N.z, step, data: radii.map(r => Math.max(y, ...this.altarTops(m, N, [r]))) };
       m.traverse(o => { if (o.isMesh) for (const mt of [].concat(o.material)) if (mt.isMeshStandardMaterial) applyEnv(mt, this.getModelEnv()); });
       m.name = 'altar';
       this.board.add(m);
       this.nodeVis.core.visible = false;
     }, undefined, () => { /* 没有祭坛模型:保留程序化内核 */ });
+  }
+
+  // 祭坛模型(还没挂到 board 上,自身坐标 = 战场坐标)在以星核为圆心、半径 radii 的圆上 8 个方向的顶面高度
+  altarTops(m, N, radii) {
+    m.updateMatrixWorld(true);
+    const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), tops = [];
+    for (const r of radii) for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      rc.set(new THREE.Vector3(N.x + Math.cos(a) * r, 10, N.z + Math.sin(a) * r), down);
+      const hit = rc.intersectObject(m, true)[0];
+      if (hit) tops.push(hit.point.y);
+    }
+    return tops;
   }
 
   // 星核荒原 · 陨星:按游戏状态(本地模拟或联机快照)每帧同步。画面全部在 meteor-fx.js(预警圈 / 陨石 / 拖尾 / 撞击 / 陨坑 / 星石)
@@ -1524,8 +1571,10 @@ export class BattleScene {
     const actions = {};
     if (entry.gltf.animations?.length) {
       mixer = new THREE.AnimationMixer(root);
+      outer.updateMatrixWorld(true);   // root 还是绑定姿势:根骨对齐用它当基准
       for (const clip of entry.gltf.animations) {
         const key = clipKey(clip.name);
+        if (!ROOT_CENTERED.has(clip)) { ROOT_CENTERED.add(clip); centerRootMotion(root, clip); }
         // 循环片段(走 / 站)首尾对齐一次(同一模型的实例共用片段):不然每圈从末帧跳回首帧会卡一下
         if ((key === 'walk' || key === 'idle' || key === 'run' || key === 'fly') && !LOOP_CLOSED.has(clip)) {
           LOOP_CLOSED.add(clip);
@@ -1603,10 +1652,12 @@ export class BattleScene {
     const m = ud.model;
     const a = m?.actions[key];
     if (!a || (performance.now() < m.busyUntil && priority <= (m.busyPri || 0))) return false;
-    a.reset().setLoop(THREE.LoopOnce, 1).fadeIn(0.06).play();
+    a.reset().setLoop(THREE.LoopOnce, 1).fadeIn(0.1).play();
     const dur = a.getClip().duration;
     a.timeScale = fit > 0 ? Math.min(2.5, Math.max(1, dur / fit)) : 1;
-    a.clampWhenFinished = key === 'die';
+    // 播完停在末帧:状态机提前 80ms 开始淡回循环(0.2s),不停住的话片段一结束权重骤降为 0,
+    // 剩下的权重会混进绑定姿势(T 姿) → 每次攻击 / 受击结尾「抽」一下
+    a.clampWhenFinished = true;
     if (m.cur && m.cur !== a) m.cur.fadeOut(0.06);
     m.cur = a;
     m.busyPri = priority;

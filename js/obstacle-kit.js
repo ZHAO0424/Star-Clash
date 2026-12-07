@@ -506,9 +506,14 @@ export function shapeTerrain(sceneId, root, hm, map) {
     o.geometry.computeBoundingBox();
     o.geometry.computeBoundingSphere();
   });
+  // 高度图(单位站立高度,双线性插值):每个格点取周围 ±1 格内的最高处。插值会把岸柱 / 祭坛台的陡边抹成斜坡,
+  // 不加这一圈余量的话,站在柱子边缘的单位会比柱顶低(陷进去);代价是陡边外一格内的单位略微悬空
+  const s = hm.step, offs = [-s, -s / 2, 0, s / 2, s];
   for (let j = 0; j < hm.nz; j++) for (let i = 0; i < hm.nx; i++) {
-    const x = hm.x0 + i * hm.step, z = hm.z0 + j * hm.step;
-    hm.data[j * hm.nx + i] = inField(x, z) ? fieldHeight(map, x, z) : FLOOR;
+    const x = hm.x0 + i * s, z = hm.z0 + j * s;
+    let y = -Infinity;
+    for (const dx of offs) for (const dz of offs) y = Math.max(y, inField(x + dx, z + dz) ? fieldHeight(map, x + dx, z + dz) : FLOOR);
+    hm.data[j * hm.nx + i] = y;
   }
 }
 

@@ -7,15 +7,35 @@ import * as THREE from 'three';
 export const LOOK = {
   exposure: 1.0,        // 桌面曝光(ACES 会压暗中间调,略抬)
   exposureXR: 1.12,      // XR 曝光:光学透视下暗部会被吃掉,再抬一点
-  envIntensity: 0.85,    // 所有 Tripo 模型 / 配景统一的环境反射强度
-  propEnvIntensity: 0.7, // 外圈配景略低,不和单位抢
+  envIntensity: 0.6,     // 所有 Tripo 模型 / 配景统一的环境反射强度(2026-12-07 由 0.85 降:室内环境光把模型洗成灰白、明暗变平)
+  propEnvIntensity: 0.5, // 外圈配景略低,不和单位抢(原 0.7)
   shadowMapSize: 1024,
+  // 调色(2026-12-07,用户反馈"画面很差、和游戏风格不搭"):ACES 会把颜色洗淡,战场和高饱和的背景立绘不是一个调子。
+  //   在色调映射里接一段饱和度 + 以中灰为支点的对比度,只作用于 3D 场景(背景立绘是 CSS 背景、UI 是 DOM,都不受影响)
+  saturation: 1.2,     // 1.3 时熔岩锻炉的红地和熔岩河分不太开
+  contrast: 1.08,
+  // 灯光强度:桌面少一点平铺的天光、主光更强更暖、轮廓光更亮 → 明暗和阴影更分明;
+  //   XR 保持原来的配比(光学透视里暗 = 透明,不能靠压暗天光做对比)
+  lights: {
+    desktop: { hemi: 0.45, key: 2.8, keyColor: 0xffd29a, fill: 0.35, rim: 1.4 },
+    xr: { hemi: 0.8, key: 2.0, keyColor: 0xffdcb4, fill: 0.45, rim: 1.1 },
+  },
 };
+
+// CustomToneMapping = ACES → 饱和度 → 对比度(全局改一次着色器片段,所有走色调映射的材质都生效)
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `vec3 CustomToneMapping( vec3 color ) {
+	vec3 c = ACESFilmicToneMapping( color );
+	float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+	c = max( mix( vec3( l ), c, ${LOOK.saturation.toFixed(3)} ), 0.0 );
+	return clamp( 0.18 * pow( c / 0.18, vec3( ${LOOK.contrast.toFixed(3)} ) ), 0.0, 1.0 );
+}`);
 
 // 渲染器:sRGB 输出 + ACES 色调映射 + 软阴影(阴影贴图常开,XR 里靠 key.castShadow=false 跳过阴影 pass)
 function setupRenderer(renderer) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = THREE.CustomToneMapping;   // ACES + 调色,见上
   renderer.toneMappingExposure = LOOK.exposure;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -110,6 +130,12 @@ export function setupLook(renderer, scene) {
       wasXR = xr;
       lights.key.castShadow = !xr;
       renderer.toneMappingExposure = xr ? LOOK.exposureXR : LOOK.exposure;
+      const L = LOOK.lights[xr ? 'xr' : 'desktop'];
+      lights.hemi.intensity = L.hemi;
+      lights.key.intensity = L.key;
+      lights.key.color.set(L.keyColor);
+      lights.fill.intensity = L.fill;
+      lights.rim.intensity = L.rim;
     },
   };
 }

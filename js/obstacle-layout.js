@@ -129,8 +129,9 @@ const HEX_F = 0.085;      // 场内(河岸 / 岩桥 / 祭坛台)柱子更细
 // 场内熔岩河(第三轮)
 export const LAVA_SURFACE = FLOOR - 0.05;   // 熔岩面
 const CHANNEL = 0.11;                        // 河道比平地低多少(地形)
-const BANK_W = 0.2;                          // 两岸切割柱带宽
-const BANK_TOP = FLOOR + 0.045;              // 岸柱顶(比平地高一点,读成一道岩沿)
+export const BANK_W = 0.2;                          // 两岸切割柱带宽
+export const BANK_TOP = FLOOR + 0.045;              // 岸柱顶(比平地高一点,读成一道岩沿)
+const BANK_GAP = 0.95;                        // 河岸在祭坛台下面断开的半宽
 export const PLAT_R = 1.25;                  // 祭坛台半径(≥ 占领圈 1.2,熔岩从台下流过)
 export const PLAT_TOP = FLOOR + 0.21;
 const FIELD_BOTTOM = FLOOR - CHANNEL - 0.02;
@@ -148,7 +149,9 @@ export function fieldHeight(map, x, z) {
     if (Math.hypot(x - N.x, z - N.z) < PLAT_R) return PLAT_TOP;
     if (onBridge(L, x)) return FLOOR;
     const d = Math.abs(z - lavaCenterZ(L, map.W, x));
-    return FLOOR - CHANNEL * (1 - smooth(L.half - 0.03, L.half + 0.03, d));
+    if (d < L.half) return FLOOR - CHANNEL;
+    // 河岸切割柱带(祭坛台下面 |x| < BANK_GAP 断开):走上去的高度 = 柱顶,单位不陷进岸柱
+    return d < L.half + BANK_W && Math.abs(x) >= BANK_GAP ? BANK_TOP : FLOOR;
   }
   let y = FLOOR + 0.21 * (1 - smooth(N.r + 0.25, N.r + 1.2, Math.hypot(x - N.x, z - N.z)));
   for (const r of map.rifts) y -= 0.28 * (1 - smooth(r.r * 0.3, r.r * 1.02, Math.hypot(x - r.x, z - r.z)));
@@ -330,7 +333,7 @@ export function cutColumnsLayout(map, blocks, keepOut, { raiseHeat = 0 } = {}) {
   const zc = x => lavaCenterZ(L, map.W, x);
   const spans = [];
   let x0 = -map.W;
-  const cuts = [...L.bridges.map(b => [b.x - b.half, b.x + b.half]), [-0.95, 0.95]].sort((a, b) => a[0] - b[0]);
+  const cuts = [...L.bridges.map(b => [b.x - b.half, b.x + b.half]), [-BANK_GAP, BANK_GAP]].sort((a, b) => a[0] - b[0]);
   for (const [a, b] of cuts) { spans.push([x0, a]); x0 = b; }
   spans.push([x0, map.W]);
   for (const [a, b] of spans) {

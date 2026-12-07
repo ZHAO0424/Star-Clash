@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { mapForScene, wallSegments, lavaCenterZ } from '../js/map.js';
 import { ARENA } from '../js/arena-dims.js';
 import { volcanoLayout, hexVertices, insideHex, leanOf, ENVELOPE_TOL, WALL_MAX_H, NEAR_END_MAX_H,
-  fieldHeight, terraceTop, FLOOR, TIER, inConvex, PLAT_R, PLAT_TOP, LAVA_SURFACE } from '../js/obstacle-layout.js';
+  fieldHeight, terraceTop, FLOOR, TIER, inConvex, PLAT_R, PLAT_TOP, LAVA_SURFACE, BANK_W, BANK_TOP } from '../js/obstacle-layout.js';
 
 const MAP = mapForScene('volcano');   // 熔岩锻炉自己的布局(第三轮起没有裂隙、多了 lava)
 const L = volcanoLayout(MAP);
@@ -91,7 +91,7 @@ test('布局是确定的(双方一致)', () => {
 });
 
 // ── 第二轮:两侧地形(玩法区压平 + 台地)──
-test('玩法区平整:祭坛台和熔岩河道以外全是 FLOOR;岩桥上不挖河道', () => {
+test('玩法区平整:祭坛台、熔岩河道和河岸以外全是 FLOOR;岩桥上不挖河道', () => {
   const N = MAP.node, Lv = MAP.lava;
   let flat = 0;
   for (let x = -MAP.W; x <= MAP.W + 1e-9; x += 0.05) for (let z = -MAP.HALF; z <= MAP.HALF + 1e-9; z += 0.05) {
@@ -99,8 +99,9 @@ test('玩法区平整:祭坛台和熔岩河道以外全是 FLOOR;岩桥上不挖
     assert.ok(y >= FLOOR - 0.12 && y <= PLAT_TOP + 1e-9, `高度越界 ${y}`);
     if (dN < PLAT_R) assert.equal(y, PLAT_TOP);
     else if (Lv.bridges.some(b => Math.abs(x - b.x) < b.half)) assert.equal(y, FLOOR, '岩桥与地面齐平');
-    else if (dz > Lv.half + 0.03) { assert.equal(y, FLOOR, `(${x.toFixed(2)},${z.toFixed(2)}) 不平`); flat++; }
-    else if (dz < Lv.half - 0.03) assert.ok(y < LAVA_SURFACE, '河道底低于熔岩面(单位蹚在熔岩里)');
+    else if (dz >= Lv.half + BANK_W) { assert.equal(y, FLOOR, `(${x.toFixed(2)},${z.toFixed(2)}) 不平`); flat++; }
+    else if (dz >= Lv.half) assert.equal(y, Math.abs(x) < 0.95 ? FLOOR : BANK_TOP, '河岸:站立高度 = 岸柱顶(单位不陷进岸柱)');
+    else assert.ok(y < LAVA_SURFACE, '河道底低于熔岩面(单位蹚在熔岩里)');
   }
   assert.ok(flat > 20000);
 });

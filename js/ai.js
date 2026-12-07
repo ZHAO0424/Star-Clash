@@ -10,7 +10,8 @@
 //       6. 进攻:法力攒够才发起(坦克/攻城打头),挑防守最薄的塔,避开裂隙;熔岩图从最近的不烧灼渡口出兵
 //       7. 法力将满时不浪费:出性价比最高的牌
 //   'normal' 战略 AI 的减速版:每 ~2 秒评估一次,25% 概率随手出牌(普通难度)
-//   'basic' 旧版:每 2.5~4 秒出一张牌,只按费用挑牌(简单难度,也是强度对照)
+//   'basic' 旧版:每 4~6 秒出一张牌,只按费用挑牌(简单难度,也是强度对照;2026-12-07 由 2.5~4 秒放慢,新手反馈太难)
+// waitFirst:对方出第一张牌之前不出牌(人机对局:让玩家先手;平衡模拟两边都是 AI,不能开)
 
 import { CARDS } from './cards.js';
 import { dist2, FIELD_W, FIELD_HALF } from './game.js';
@@ -23,10 +24,11 @@ const isRanged = c => c.range > 1.2 && c.atk > 0;
 const isSupport = c => isRanged(c) || c.splash || c.chain || c.aura || (c.count || 1) > 1 || c.air;
 
 export class SimpleAI {
-  constructor(game, who = 'e', { level = 'smart' } = {}) {
+  constructor(game, who = 'e', { level = 'smart', waitFirst = false } = {}) {
     this.game = game;
     this.who = who;
     this.level = level;
+    this.waitFirst = waitFirst;
     this.foe = who === 'p' ? 'e' : 'p';
     this.dir = who === 'p' ? 1 : -1;     // 己方半场 z 的符号
     this.timer = 2.0;
@@ -206,11 +208,16 @@ export class SimpleAI {
 
   tick(dt) {
     if (this.game.phase !== 'battle') return;
+    if (this.waitFirst) {   // 等玩家先出牌;出了之后再缓 1.5–2.5 秒才应对
+      if (!this.game.side(this.foe).played) return;
+      this.waitFirst = false;
+      this.timer = 1.5 + Math.random();
+    }
     if (this.level === 'basic') return this.basicTick(dt);
     this.timer -= dt;
     if (this.timer > 0) return;
     const normal = this.level === 'normal';
-    this.timer = normal ? 1.8 + Math.random() * 0.8 : 0.8 + Math.random() * 0.5;
+    this.timer = normal ? 2.4 + Math.random() * 1.0 : 0.8 + Math.random() * 0.5;   // 普通 2026-12-07 由 1.8~2.6 秒放慢
     if (normal && Math.random() < 0.25) return this.basicTick(999);   // 随手出一张
 
     const ctx = this.analyze();
@@ -317,7 +324,7 @@ export class SimpleAI {
   basicTick(dt) {
     this.timer -= dt;
     if (this.timer > 0) return;
-    this.timer = 2.5 + Math.random() * 1.5;
+    this.timer = 4 + Math.random() * 2;
     const ctx = this.analyze();
     const { g, s, threat, threatVal } = ctx;
     if (!ctx.affordable.length) return;
