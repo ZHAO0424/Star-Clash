@@ -8,6 +8,7 @@
 //   客户端 → 服务器
 //     { t:'create', faction, deck, name, scene }   创建房间(scene:场景 id 或 'random'),返回 { t:'room', code }
 //     { t:'join', code, faction, deck, name }      加入房间,双方收到 { t:'start', you, me, op }
+//     { t:'peek', code }                           查房(加入前先看房间在不在、房主选的战场),返回 { t:'roominfo', scene, host };错码同样计入 badJoins
 //     { t:'play', seq, idx, x, z }                 出牌(坐标为该客户端自己的视角)
 //     { t:'discard', seq, idx }                    弃牌
 //     { t:'upgrade', i }                           选择强化(0..2)
@@ -309,6 +310,11 @@ function handleConn(conn) {
       rooms.set(code, room);
       room.players.p = pl;
       conn.send({ t: 'room', code, name: pl.name });
+    } else if (msg.t === 'peek' && !room) {
+      const r = rooms.get(String(msg.code ?? '').toUpperCase());
+      if (!r) return badJoin('房间不存在');
+      if (r.players.e || r.game || !r.players.p) return badJoin('房间已满');
+      conn.send({ t: 'roominfo', scene: r.scene, host: r.players.p.name });
     } else if (msg.t === 'join' && !room) {
       const r = rooms.get(String(msg.code ?? '').toUpperCase());
       if (!r) return badJoin('房间不存在');

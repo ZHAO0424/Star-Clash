@@ -69,6 +69,7 @@ const UI = {
     deckRoster: '出战卡组', deckCards: '卡牌', deckAvg: '均费', addToDeck: '加入卡组', removeFromDeck: '移出卡组', deckFullBtn: '卡组已满',
     groupDisplay: '显示', groupSound: '声音', xrGuideRow: 'XR 操作教学', view: '查看',
     noRecords: '暂无战绩', noServer: '未连接服务器（请用 node server/server.mjs 启动）', staticNoOnline: '网页版仅支持人机对战', goOnline: '前往联机版',
+    joinRoom: '加入房间', enterRoom: '进入房间', hostScene: '战场 · 房主已选', findingRoom: '正在查找房间…',
     back: '返回', codeLen: '房间码为4位', needServer: '（需 node server/server.mjs）', netRetry: '，网络不稳定，请重试',
     enemyBase: '敌方核心', myBase: '我方核心', enterXR: '进入 XR', quit: '退出对局',
     upgradeTitle: '强化阶段', upgradeSub: '三选一 · 对手同步强化', upgradeWait: '等待对手选择…',
@@ -112,6 +113,7 @@ const UI = {
     docTitle: 'Star Clash', loading: 'Loading…', muteTip: 'Toggle sound',
     deckErr_size: 'A deck needs exactly {n} cards', deckErr_dup: 'No duplicate cards', deckErr_faction: "{c} isn't in this faction", deckErr_deploy: 'Include at least {n} units or buildings',
     battleCardHelp: 'Drag a card to play, or tap it, then tap the arena', aimBattleCard: '{name} · Tap the arena', selectBattleCard: '{name}, {cost} Mana',
+    joinRoom: 'Join Room', enterRoom: 'Enter Room', hostScene: "Battlefield · Host's pick", findingRoom: 'Finding room…',
     connecting: 'Connecting…', cancelConnection: 'Cancel', connectionCancelled: 'Connection cancelled', tBadSpellDrop: 'This spell cannot be cast at that location.',
     copyRoom: 'Copy Code', roomCopied: 'Room code copied', roomCopyManually: 'Code selected. Copy it manually.', randomFieldHelp: 'A random arena each battle.',
     battleUnavailable: "Couldn't load the arena. Enable WebGL and try again.",
@@ -187,8 +189,8 @@ export const passiveText = (id, p) => (en() && PASSIVE_EN[id] ? { name: PASSIVE_
 const FACTION_EN = {
   steel: ['Iron Alliance', 'Veteran ranks · Shields · Auras'],
   mecha: ['Maya Synthetics', 'Air power · Hacking · Factories'],
-  swarm: ['Assimilation Swarm', 'Hatching · Evolution · Assimilation'],
-  chaos: ['Chaos Blight', 'Sacrifice · Lifesteal · Curses'],
+  swarm: ['Star-Eater Swarm', 'Hatching · Evolution · Assimilation'],
+  chaos: ['Blight Demons', 'Sacrifice · Lifesteal · Curses'],
 };
 
 // 卡名尽量一行放进手牌(13px 粗体、约 88px 宽);描述:完整句、第三人称、句号结尾

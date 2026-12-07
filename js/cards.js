@@ -33,9 +33,9 @@ export const FACTIONS = {
     passive: { name: '老兵军衔', desc: '单位每存活10秒升1级军衔（最高3级），每级生命、攻击+20%' } },
   mecha: { id: 'mecha', name: '玛雅智械', desc: '空中编队 · 入侵控制 · 自动产兵', color: 0x00c8d4, accent: 0xcc3333, shape: 'octa',
     passive: { name: '战术网络', desc: '相邻单位自动组网：所受伤害40%由同伴分摊，攻速+35%' } },
-  swarm: { id: 'swarm', name: '虫群同化', desc: '孵化扩张 · 进化变异 · 寄生同化', color: 0x7a30c9, accent: 0x3fae4a, shape: 'blob',
+  swarm: { id: 'swarm', name: '噬星虫族', desc: '孵化扩张 · 进化变异 · 寄生同化', color: 0x7a30c9, accent: 0x3fae4a, shape: 'blob',
     passive: { name: '同化', desc: '虫群击杀的地面敌人化为虫茧，3秒后孵出1只幼虫（虫茧可被摧毁）' } },
-  chaos: { id: 'chaos', name: '混沌腐化', desc: '献祭自爆 · 吸血狂暴 · 诅咒腐蚀', color: 0x30d060, accent: 0x8020a0, shape: 'spike',
+  chaos: { id: 'chaos', name: '腐化魔族', desc: '献祭自爆 · 吸血狂暴 · 诅咒腐蚀', color: 0x30d060, accent: 0x8020a0, shape: 'spike',
     passive: { name: '血祭', desc: '法力不足时以核心生命补费：每点110生命（核心保底300，冷却13秒）' } },
 };
 
@@ -82,7 +82,7 @@ const LIST = [
   spell('mecha_airdrop', 'mecha', '无人机空投', 4, 'spawn', '我方半场空投2架侦察无人机',
     { card: 'mecha_drone', count: 2, radius: 0.6, needTarget: true, ownHalf: true }),
 
-  // ── 虫群同化:孵化 · 进化 · 寄生 ──
+  // ── 噬星虫族(原名虫群同化):孵化 · 进化 · 寄生 ──
   unit('swarm_worker', 'swarm', '工兵虫', 1, 80, 16, 1.1, 0.6, 0.9, '存活15秒进化为战斗虫',
     { evolveInto: 'swarm_warrior', evolveTime: 15 }),
   unit('swarm_warrior', 'swarm', '战斗虫', 3, 245, 31, 1.0, 0.6, 1.0, '虫群主力近战'),
@@ -104,7 +104,7 @@ const LIST = [
   // 同化(虫群招牌机制)留下的虫茧:不会自己衰减,到时间孵出幼虫;被敌人打掉就没了
   { ...building('swarm_cocoon', 'swarm', '虫茧', 0, 70, 0, 0, 1, 999, '3秒后孵出幼虫', { cocoon: { card: 'swarm_larva', time: 3 } }), token: true },
 
-  // ── 混沌腐化:献祭 · 吸魂 · 诅咒 ──
+  // ── 腐化魔族(原名混沌腐化):献祭 · 吸魂 · 诅咒 ──
   unit('chaos_warrior', 'chaos', '扭曲战士', 2, 123, 30, 1.0, 0.7, 1.0, '低费近战，攻击凶猛'),
   unit('chaos_wraith', 'chaos', '灵魂体', 3, 101, 41, 1.2, 0.7, 0.9, '虚体：30%闪避攻击', { ethereal: true }),
   unit('chaos_construct', 'chaos', '恶魔构造体', 6, 400, 52, 0.55, 0.8, 1.3, '重型巨像，免疫眩晕与入侵', { unstoppable: true }),

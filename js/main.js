@@ -135,12 +135,16 @@ function openHome() {
   $('#home-title').focus({ preventScroll: true });
 }
 $('#btn-start').onclick = () => { sfx('click'); openSetup('ai'); };
-$('#btn-home-online').onclick = () => { sfx('click'); openSetup('online'); };
+$('#btn-home-online').onclick = () => { sfx('click'); setOnlineStep('pick'); openSetup('online'); };
 $('#btn-codex').onclick = () => { sfx('click'); openCodex(); };
 $('#btn-settings').onclick = () => { sfx('click'); openSettings(); };
 
 // ── 对局设置(人机 / 联机共用,模式由主页入口决定)──
 let setupMode = 'ai';   // 'ai' | 'online'
+// 联机分步(2026-12-07):pick = 先选「创建 / 加入」;create = 选势力 + 战场 → 创建房间;
+//   join = 输房号 →「加入」先查房(peekRoom)→ 查到后选势力,战场只读显示房主选的 →「进入房间」
+let onlineStep = 'pick', joinInfo = null;   // joinInfo:查到的房间 { code, scene, host }
+function setOnlineStep(step) { onlineStep = step; joinInfo = null; }
 function openSetup(mode = setupMode) {
   setupMode = mode;
   renderSetup();
@@ -156,10 +160,25 @@ function renderSetup() {
   $('#opp-title').textContent = t(online ? 'oppFriend' : 'oppAI');
   $('#difficulty').hidden = online;
   $('#online-form').hidden = !online;
-  $('#leaderboard-panel').hidden = !online;
+  // 联机各步显示什么:势力区 = 建房 / 已查到房间;战场区 = 建房(可选)/ 已查到房间(只读);排行榜 = 其余
+  const picking = online && (onlineStep === 'pick' || (onlineStep === 'join' && !joinInfo));
+  $('#side-panel').hidden = picking;
+  $('#map-panel').hidden = picking;
+  $('#leaderboard-panel').hidden = !picking;
+  $('#online-pick').hidden = !(online && onlineStep === 'pick');
+  $('#join-row').hidden = !(online && onlineStep === 'join' && !joinInfo);
+  $('.actionbar #btn-fight').hidden = picking;
   markGroup($('#difficulty'), prefs.difficulty);
   renderFactions();
   buildSceneList();
+  if (online && joinInfo) {   // 战场由房主定:只显示,不能选
+    const field = sceneById(joinInfo.scene);
+    $('#arena-img').src = sceneImage(field);
+    $('#arena-name').textContent = field ? sceneName(field) : '';
+    $('#arena-description').textContent = field ? (isEn() ? field.descEn : field.desc) : '';
+  }
+  $('#scene-list').hidden = Boolean(online && joinInfo);
+  $('#map-title').textContent = t(online && joinInfo ? 'hostScene' : 'battlefield');
   refreshFightButton();
 }
 // 右下主按钮:立绘没下载完时显示进度;联机模式下是「创建房间」
@@ -167,7 +186,7 @@ let artLoaded = false, loadingText = '';
 function refreshFightButton() {
   const online = setupMode === 'online';
   const button = $('#btn-fight');
-  button.textContent = artLoaded ? t(online ? 'create' : 'fight') : loadingText || t('loading');
+  button.textContent = artLoaded ? t(online ? (joinInfo ? 'enterRoom' : 'create') : 'fight') : loadingText || t('loading');
   button.disabled = !artLoaded || Boolean(pendingBattle) || (online && (window.BG_STATIC || Boolean(pendingConnection)));
   $('#btn-join').disabled = !artLoaded || window.BG_STATIC || Boolean(pendingConnection);
   $('#btn-edit-deck').disabled = !artLoaded || Boolean(pendingConnection);
@@ -206,12 +225,19 @@ for (const b of $('#difficulty').querySelectorAll('[data-v]')) {
 $('#btn-edit-deck').onclick = () => { sfx('click'); openCodex({ faction: selFaction, from: '#setup-screen' }); };
 $('#btn-setup-back').onclick = () => {
   cancelPending();
+  if (setupMode === 'online' && onlineStep !== 'pick') {   // 联机子步骤:先退回「创建 / 加入」
+    setOnlineStep('pick');
+    renderSetup();
+    $('#online-err').textContent = '';
+    $('#btn-online-create').focus();
+    return;
+  }
   openHome();
   $(setupMode === 'online' ? '#btn-home-online' : '#btn-start').focus();
 };
 $('#btn-fight').onclick = () => {
   sfx('click');
-  if (setupMode === 'online') goOnline(onlineHello('create'));
+  if (setupMode === 'online') goOnline(joinInfo ? onlineHello('join', { code: joinInfo.code }) : onlineHello('create'));
   else startLocal({ guided: shouldGuideFirstMatch() });
 };
 
@@ -512,11 +538,56 @@ $('#btn-copy-room').onclick = async () => {
     toast(t('roomCopyManually'));
   }
 };
-$('#btn-join').onclick = () => {
+$('#btn-online-create').onclick = () => {
+  sfx('click');
+  setOnlineStep('create');
+  renderSetup();
+  $('#btn-fight').focus();
+};
+$('#btn-online-join').onclick = () => {
+  sfx('click');
+  setOnlineStep('join');
+  renderSetup();
+  $('#join-code').focus();
+};
+// 加入前先查房:房间在不在、房主选了哪个战场(server.mjs 的 peek)。查到后再选势力
+function peekRoom(code) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(wsUrl());
+    const fail = msg => { clearTimeout(timer); ws.onclose = null; ws.close(); reject(new Error(msg)); };
+    const timer = setTimeout(() => fail(t('noServer')), 8000);
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'peek', code }));
+    ws.onmessage = e => {
+      let m = {};
+      try { m = JSON.parse(e.data); } catch { /* 非 JSON:按失败处理 */ }
+      if (m.t !== 'roominfo') return fail(m.msg || t('noServer'));
+      clearTimeout(timer);
+      ws.onclose = null;
+      ws.close();
+      resolve({ code, scene: m.scene, host: m.host });
+    };
+    ws.onerror = () => fail(t('noServer'));
+    ws.onclose = () => fail(t('noServer'));
+  });
+}
+$('#btn-join').onclick = async () => {
   sfx('click');
   const code = $('#join-code').value.trim().toUpperCase();
   if (code.length !== 4) { $('#online-err').textContent = t('codeLen'); return; }
-  goOnline(onlineHello('join', { code }));
+  $('#online-err').textContent = t('findingRoom');
+  $('#btn-join').disabled = true;
+  try {
+    const info = await peekRoom(code);
+    if (setupMode !== 'online' || onlineStep !== 'join') return;   // 等待期间离开了这一步
+    joinInfo = info;
+    $('#online-err').textContent = '';
+    renderSetup();
+    $('#btn-fight').focus();
+  } catch (e) {
+    $('#online-err').textContent = e.message;
+  } finally {
+    refreshFightButton();
+  }
 };
 $('#join-code').onkeydown = event => {
   if (event.key === 'Enter') $('#btn-join').click();
@@ -662,7 +733,7 @@ function playAgain() {
   if (session.online) {
     // 大厅是 DOM 界面,XR 里看不到:先退出 XR,否则眼镜里会停在旧画面
     scene?.renderer.xr.getSession?.()?.end().catch(() => {});
-    backToMenu(() => openSetup('online')); return;
+    backToMenu(() => { setOnlineStep('pick'); openSetup('online'); }); return;
   }
   const c = session.config;
   beginBattle(new LocalSession({ ...c, deck: loadDeck(c.faction), sceneId: SCENE_IDS.includes(prefs.scene) ? prefs.scene : randomScene() }));

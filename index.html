@@ -224,7 +224,7 @@
     </header>
     <div class="setup">
       <div class="setup-col">
-        <section class="frame slot" aria-labelledby="side-title">
+        <section class="frame slot" id="side-panel" aria-labelledby="side-title">
           <h2 class="over" id="side-title" data-i18n="yourSide">我方</h2>
           <div class="factions" id="faction-list"></div>
           <div class="passive" id="faction-passive"><b id="faction-passive-name"></b><p id="faction-passive-desc"></p></div>
@@ -239,7 +239,11 @@
           </div>
           <div class="online-form" id="online-form" hidden>
             <label class="field"><span data-i18n="nickname">昵称</span><input class="input" id="player-name" maxlength="16" placeholder="留空则随机命名" data-i18n-ph="guestPlaceholder"></label>
-            <div class="field"><label for="join-code" data-i18n="roomCode">房号</label>
+            <div class="online-pick" id="online-pick">
+              <button class="g-btn g-gold" id="btn-online-create" type="button" data-i18n="create">创建房间</button>
+              <button class="g-btn g-teal" id="btn-online-join" type="button" data-i18n="joinRoom">加入房间</button>
+            </div>
+            <div class="field" id="join-row"><label for="join-code" data-i18n="roomCode">房号</label>
               <div class="join"><input class="input code" id="join-code" maxlength="4" placeholder="ABCD" autocomplete="off"><button class="g-btn g-teal g-sm" id="btn-join" type="button" disabled data-i18n="join">加入</button></div>
             </div>
             <section id="online-state" class="room-state" hidden>
@@ -255,7 +259,7 @@
         </section>
       </div>
       <div class="setup-col">
-        <section class="frame map" aria-labelledby="map-title">
+        <section class="frame map" id="map-panel" aria-labelledby="map-title">
           <h2 class="over" id="map-title" data-i18n="battlefield">战场</h2>
           <div class="preview" aria-live="polite"><img id="arena-img" alt=""><div class="cap"><h3 id="arena-name"></h3><p id="arena-description"></p></div></div>
           <div class="maps" id="scene-list"></div>

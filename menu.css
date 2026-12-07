@@ -152,6 +152,9 @@ body:not(.in-battle) #btn-mute { display: none; }
 .join { display: flex; gap: 10px; }
 .join .input { width: 120px; text-transform: uppercase; letter-spacing: .4em; font-family: var(--f-display); text-align: center; }
 .join .g-sm { height: auto; }
+/* 联机第一步:创建 / 加入 二选一 */
+.online-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.online-pick .g-btn { padding: 16px 8px; }
 /* 建房等待:大号金色房号 */
 .room-state { display: grid; justify-items: center; gap: 10px; padding: 14px; border-radius: 10px; text-align: center;
   background: color-mix(in srgb, var(--s3) 70%, transparent); box-shadow: inset 0 0 0 1px #e8c07059; }
