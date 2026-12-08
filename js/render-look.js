@@ -8,6 +8,10 @@ export const LOOK = {
   exposure: 1.0,        // 桌面曝光(ACES 会压暗中间调,略抬)
   exposureXR: 1.12,      // XR 曝光:光学透视下暗部会被吃掉,再抬一点
   envIntensity: 0.6,     // 所有 Tripo 模型 / 配景统一的环境反射强度(2026-12-07 由 0.85 降:室内环境光把模型洗成灰白、明暗变平)
+  modelEnvIntensity: 0.25, // 单位 / 塔再低一档(2026-12-08,用户反馈"模型缺少体积感"):四面八方的环境光会把背光面也照亮
+  // 模型质感(2026-12-08):Tripo 模型只有一张 512² 底色图,没有法线 / AO,粗糙度 0.9 → 光一照就是一块平色。
+  //   用底色图自身的明暗当凹凸(画出来的缝和面板线会接光)、粗糙度降一点出高光、底色图做一次对比度 + 饱和度
+  model: { bump: 4, roughness: 0.5, contrast: 1.5, saturation: 1.05 },   // 三档对比后选的最强档(1.18 档几乎看不出差别);饱和度再高虫族会发荧光(全局调色已经 ×1.2)
   propEnvIntensity: 0.5, // 外圈配景略低,不和单位抢(原 0.7)
   shadowMapSize: 1024,
   // 调色(2026-12-07,用户反馈"画面很差、和游戏风格不搭"):ACES 会把颜色洗淡,战场和高饱和的背景立绘不是一个调子。
@@ -17,7 +21,7 @@ export const LOOK = {
   // 灯光强度:桌面少一点平铺的天光、主光更强更暖、轮廓光更亮 → 明暗和阴影更分明;
   //   XR 保持原来的配比(光学透视里暗 = 透明,不能靠压暗天光做对比)
   lights: {
-    desktop: { hemi: 0.45, key: 2.8, keyColor: 0xffd29a, fill: 0.35, rim: 1.4 },
+    desktop: { hemi: 0.32, key: 3.3, keyColor: 0xffd29a, fill: 0.35, rim: 1.4 },
     xr: { hemi: 0.8, key: 2.0, keyColor: 0xffdcb4, fill: 0.45, rim: 1.1 },
   },
 };
@@ -46,7 +50,7 @@ function setupRenderer(renderer) {
 function buildLights(scene) {
   const hemi = new THREE.HemisphereLight(0xc4d4ff, 0x5a4a40, 0.8);
   const key = new THREE.DirectionalLight(0xffdcb4, 2.0);
-  key.position.set(-5.5, 11, 6.5);
+  key.position.set(-7, 8.5, 5);   // 2026-12-08 由 (-5.5, 11, 6.5) 压低:影子更长、模型侧面明暗更分明
   key.castShadow = true;
   const s = key.shadow;
   s.mapSize.set(LOOK.shadowMapSize, LOOK.shadowMapSize);
@@ -115,6 +119,27 @@ export function applyEnv(material, envMap, intensity = LOOK.envIntensity) {
   if (!material?.isMeshStandardMaterial) return;
   material.envMap = envMap;
   material.envMapIntensity = intensity;
+}
+
+// 单位 / 塔模型的质感:凹凸取自底色图 + 降粗糙度 + 底色对比度 / 饱和度(只改片元里的底色,受击发光 / 淡出照常)
+//   材质要先克隆再调(每个单位有自己的材质);同一材质重复调用无副作用
+export function applyModelLook(material, envMap) {
+  if (!material?.isMeshStandardMaterial || material.userData.modelLook) return;
+  material.userData.modelLook = true;
+  const M = LOOK.model;
+  if (envMap) applyEnv(material, envMap, LOOK.modelEnvIntensity);
+  if (material.map) { material.bumpMap = material.map; material.bumpScale = M.bump; }
+  material.roughness = Math.min(material.roughness, M.roughness);
+  material.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+	{
+		float l = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+		vec3 c = max( mix( vec3( l ), diffuseColor.rgb, ${M.saturation.toFixed(3)} ), 1e-4 );
+		diffuseColor.rgb = min( 0.18 * pow( c / 0.18, vec3( ${M.contrast.toFixed(3)} ) ), 1.0 );
+	}`);
+  };
+  material.customProgramCacheKey = () => 'modelLook1';
+  material.needsUpdate = true;
 }
 
 // 入口:返回 { lights, update(xrPresenting) }

@@ -17,7 +17,7 @@ import { buildArena, animateArena, ARENA } from './arena.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeMeteorWarn, syncWarn, makeShard, syncShard, makeCrater, syncCrater, meteorHit, tickMeteorFx } from './meteor-fx.js';
-import { setupLook, LOOK, applyEnv, castShadows, receiveShadows, blobShadow } from './render-look.js';
+import { setupLook, LOOK, applyEnv, applyModelLook, castShadows, receiveShadows, blobShadow } from './render-look.js';
 
 const TMP_COLOR = new THREE.Color();
 const easeOutBack = t => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
@@ -1057,6 +1057,11 @@ export class BattleScene {
     const group = new THREE.Group();
     const targetHeight = s.kind === 'base' ? 1.9 : s.kind === 'pylon' ? 1.6 : 1.05;   // 前哨炮(两座小炮)比侧翼塔小一档
     const root = entry.scene.clone(true);
+    // 部分塔(虫族三座)在 Tripo 主体外另挂了一块"轮廓细节"网格,节点缩放是非等比的 → 囊泡被压扁 / 拉长、还有一颗悬空的卵。
+    //   等比化会让囊泡沉到地下,所以直接不显示;主体本身是等比的(2026-12-08)
+    const skewed = [];
+    root.traverse(o => { const k = o.scale; if (o.isMesh && (Math.abs(k.x - k.y) > 0.01 * k.y || Math.abs(k.z - k.y) > 0.01 * k.y)) skewed.push(o); });
+    for (const o of skewed) o.removeFromParent();   // 移除而不是隐藏:包围盒会算进隐藏网格
     root.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3());
     const maxFootprint = s.radius * (s.kind === 'base' ? 2.8 : 2.65);
@@ -1073,7 +1078,7 @@ export class BattleScene {
     root.traverse(o => {
       if (!o.isMesh) return;
       o.userData.sharedGeo = true;
-      o.material = [].concat(o.material).map(m => { const c = m.clone(); applyEnv(c, this.getModelEnv()); mats.push(c); return c; });
+      o.material = [].concat(o.material).map(m => { const c = m.clone(); applyModelLook(c, this.getModelEnv()); mats.push(c); return c; });
       if (o.material.length === 1) o.material = o.material[0];
     });
     group.add(model);
@@ -1097,7 +1102,7 @@ export class BattleScene {
       return { mat, base };
     });
     group.add(blobShadow(s.radius * 1.5, 0.6));
-    castShadows(model);
+    castShadows(model); receiveShadows(model);   // 自身投影:塔檐 / 炮管的影子落在自己身上(只在桌面有实时阴影时生效)
     group.userData = { model, mats, emission, pad, bar, range, h };
     this.world.add(group);
     return group;
@@ -1241,7 +1246,7 @@ export class BattleScene {
       // 扁宽的静态模型(战车、巢穴、无人机)按高度缩放会占地过大:再按体型档限一个占地上限(人形不限,T 字静止姿势会把宽度算大)
       const maxFoot = mdl.meta.rig === 'biped' ? 0 : unit.building ? unit.radius * 2 * 1.8 : size.foot;
       body = this.buildModel(mdl, h, maxFoot);
-      body.scale.y *= stance;
+      body.scale.multiplyScalar(stance);   // 等比缩放:原来只缩 y,肉盾被压扁、辅助被拉长
       h = body.userData.height * stance;
       body.position.y = lift;
       body.rotation.y = unit.side === 'p' ? Math.PI : 0;   // 先朝向敌方
@@ -1252,7 +1257,7 @@ export class BattleScene {
       const h = unit.building ? 1.25 : size.h / 0.85;   // 立绘图里有留白,比模型高一点
       lift = unit.air ? 0.75 : 0;
       sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.08, depthWrite: true }));
-      sprite.scale.set(h, h * stance, 1);
+      sprite.scale.set(h * stance, h * stance, 1);
       sprite.center.set(0.5, 0.06);           // 锚点在脚底附近
       sprite.position.y = lift;
       body = sprite;
@@ -1297,7 +1302,7 @@ export class BattleScene {
     // 贴地圆影(所有单位;飞行单位更小更淡,表示离地)。模型另外投桌面实时阴影
     const shadow = blobShadow(unit.building ? unit.radius * 1.55 + 0.1 : size.foot * (unit.air ? 0.3 : 0.42), unit.air ? 0.32 : 0.55);   // 圆影跟体型档的占地走
     group.add(shadow);
-    if (!sprite) castShadows(body);
+    if (!sprite) { castShadows(body); receiveShadows(body); }
 
     // 阵营底环(蓝=玩家 红=敌方)
     const ring = ringMesh(unit.radius + 0.10, SIDE_COLOR[unit.side], 0.92, 0.055);
@@ -1598,12 +1603,12 @@ export class BattleScene {
     });
     // 单位模型单独加一层室内环境反射:只有平行光 + 环境光时模型偏暗发灰(地形不受影响)
     this.getModelEnv();
-    for (const m of mats) if (m.isMeshStandardMaterial) { applyEnv(m, this.modelEnv); m.needsUpdate = true; }
+    for (const m of mats) applyModelLook(m, this.modelEnv);
     // 武器挂到手骨上(跟着动作挥动);材质并进 mats,受击白闪 / 死亡淡出一起处理
     for (const w of entry.weapons || []) {
       const mount = attachWeapon(root, size.y, w.spec, w.scene);
       if (mount) {
-        for (const m of mount.userData.mats) applyEnv(m, this.modelEnv);
+        for (const m of mount.userData.mats) applyModelLook(m, this.modelEnv);
         mats.push(...mount.userData.mats);
       }
     }
