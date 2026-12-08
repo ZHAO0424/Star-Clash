@@ -279,6 +279,14 @@ export class SimpleAI {
       if (pick) { place(pick, this.own(shard.x, g.map.DEPLOY_LINE + 0.15)); return; }
     }
 
+    // 4c. 产兵建筑(无人机工厂 / 孵化巢):没有威胁、场上还没有自己的同名建筑、法力有富余 → 放后场
+    //     原来只在"手里只剩建筑"时才出,一局不到一次,势力特色体现不出来
+    const spawner = deploy.find(x => x.card.spawn && !g.units.some(u => u.side === this.who && u.card.id === x.card.id));
+    if (spawner && threatVal <= 150 && s.mana >= spawner.card.cost + 1) {
+      place(spawner, this.own((Math.random() - 0.5) * 2, FIELD_HALF * 0.6));
+      return;
+    }
+
     // 5. 星核:不归自己,且己方在星核附近的兵力不占优 → 派耐打的单位去占
     const N = this.game.map.node;
     const near = (list) => list.filter(u => !u.building && Math.hypot(u.x - N.x, u.z - N.z) < N.r + 1.5)

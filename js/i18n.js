@@ -199,7 +199,7 @@ const CARD_EN = {
   steel_tank: ['Heavy Tank', 'Heavy armor. Slow to advance.'],
   steel_artillery: ['Artillery', 'Long-range splash shelling.'],
   steel_shield: ['Shieldbearer', 'Starts with a 200 shield. Holds the front line.'],
-  steel_banner: ['Bannerman', 'Aura: nearby allies get +40% ATK and +20% speed.'],
+  steel_banner: ['Bannerman', 'Aura: nearby allies get +35% ATK and +20% speed.'],
   steel_siege: ['Siege Engine', 'Only attacks structures. Built to break towers.'],
   steel_turret: ['Gun Turret', 'Stationary defense. Hits air.'],
   steel_buff_atk: ['Rally', 'Allies on the field gain +10 ATK permanently.'],
@@ -241,7 +241,7 @@ const CARD_EN = {
   chaos_rain: ['Blight Rain', 'Deals 22 corrosion/s in the area for 4s.'],
   chaos_drain: ['Soul Drain', 'Deals 125 damage to the strongest enemy and heals your Core for 125.'],
   chaos_sacrifice: ['Sacrifice', 'Detonates allies in the area for 120% of their remaining HP.'],
-  chaos_curse: ['Curse', 'Enemies in the area take 60% more damage for 7s.'],
+  chaos_curse: ['Curse', 'Enemies in the area take 70% more damage for 7s.'],
 };
 
 const TAG_EN = {

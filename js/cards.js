@@ -52,9 +52,9 @@ const LIST = [
   unit('steel_tank', 'steel', '重装坦克', 5, 390, 34, 0.5, 0.7, 1.2, '重甲前排，推进缓慢'),
   unit('steel_artillery', 'steel', '火炮哨站', 4, 160, 28, 0.35, 2.2, 1.5, '远程炮击，溅射伤害', { splash: 0.05 }),
   unit('steel_shield', 'steel', '护盾兵', 3, 170, 15, 0.8, 0.7, 1.0, '自带200护盾，前排抗伤', { shield: 200 }),
-  unit('steel_banner', 'steel', '军旗手', 3, 180, 11, 0.8, 0.7, 1.0, '光环：周围友军攻击+40%、移速+20%', { aura: { atk: 0.4, speed: 0.2, radius: 1.8 } }),
+  unit('steel_banner', 'steel', '军旗手', 3, 180, 11, 0.8, 0.7, 1.0, '光环：周围友军攻击+35%、移速+20%', { aura: { atk: 0.35, speed: 0.2, radius: 1.8 } }),
   unit('steel_siege', 'steel', '攻城战车', 5, 463, 62, 0.55, 0.8, 1.6, '只打建筑与塔，专职拆塔', { siege: true }),
-  building('steel_turret', 'steel', '防御炮台', 4, 424, 28, 2.6, 0.9, 35, '防守炮台，可对空', { hitsAir: true }),
+  building('steel_turret', 'steel', '防御炮台', 4, 340, 28, 2.6, 0.9, 35, '防守炮台，可对空', { hitsAir: true }),
   spell('steel_buff_atk', 'steel', '全员强化', 2, 'buff_atk', '场上友军攻击永久+10', { value: 10 }),
   spell('steel_repair', 'steel', '装甲维修', 2, 'heal_area', '范围友军回复150生命',
     { value: 150, radius: 2.2, needTarget: true }),   // 第三轮:全图回 120 → 半径 2.2 内回 150(拖牌时自动吸附受伤单位,见 heal-snap.js)
@@ -107,13 +107,13 @@ const LIST = [
   // ── 腐化魔族(原名混沌腐化):献祭 · 吸魂 · 诅咒 ──
   unit('chaos_warrior', 'chaos', '扭曲战士', 2, 123, 28, 1.0, 0.7, 1.0, '低费近战，攻击凶猛'),
   unit('chaos_wraith', 'chaos', '灵魂体', 3, 101, 41, 1.2, 0.7, 0.9, '虚体：30%闪避攻击', { ethereal: true }),
-  unit('chaos_construct', 'chaos', '恶魔构造体', 6, 380, 49, 0.55, 0.8, 1.3, '重型巨像，免疫眩晕与入侵', { unstoppable: true }),
+  unit('chaos_construct', 'chaos', '恶魔构造体', 6, 410, 49, 0.55, 0.8, 1.3, '重型巨像，免疫眩晕与入侵', { unstoppable: true }),
   unit('chaos_zealot', 'chaos', '自爆邪徒', 2, 96, 0, 1.4, 0.4, 1.0, '冲向塔与建筑自爆，范围伤害125',
     { siege: true, kamikaze: true, deathBurst: { damage: 125, radius: 1.2 } }),
   unit('chaos_berserker', 'chaos', '狂战士', 3, 190, 31, 1.0, 0.7, 1.0, '半血以下狂暴：攻速×2', { berserk: true }),
   unit('chaos_soulreaver', 'chaos', '吸魂者', 4, 225, 31, 0.8, 1.4, 1.1, '远程攻击，吸血26%',
     { lifesteal: 0.26, hitsAir: true }),
-  unit('chaos_bats', 'chaos', '虚空蝠', 3, 68, 17, 1.4, 0.7, 0.8, '2只飞行蝙蝠，吸血20%',
+  unit('chaos_bats', 'chaos', '虚空蝠', 3, 60, 17, 1.4, 0.7, 0.8, '2只飞行蝙蝠，吸血20%',
     { air: true, hitsAir: true, count: 2, lifesteal: 0.2 }),
   building('chaos_obelisk', 'chaos', '腐化方尖碑', 4, 328, 0, 0, 1, 30, '周围2.2格每秒26腐蚀（含空中）',
     { pulse: { damage: 26, radius: 2.2, interval: 1 } }),
@@ -122,8 +122,8 @@ const LIST = [
   spell('chaos_drain', 'chaos', '灵魂抽取', 2, 'drain', '最强敌军受125伤害，核心回复125', { value: 125 }),
   spell('chaos_sacrifice', 'chaos', '献祭', 2, 'sacrifice', '引爆范围友军，造成其剩余生命120%伤害',
     { radius: 1.4, factor: 1.2, burstRadius: 1.8, needTarget: true }),
-  spell('chaos_curse', 'chaos', '诅咒', 3, 'curse', '范围敌军受到伤害+60%，持续7秒',
-    { radius: 1.8, duration: 7, value: 1.6, needTarget: true }),
+  spell('chaos_curse', 'chaos', '诅咒', 3, 'curse', '范围敌军受到伤害+70%，持续7秒',
+    { radius: 1.8, duration: 7, value: 1.7, needTarget: true }),
 ];
 
 export const CARDS = Object.fromEntries(LIST.map(c => [c.id, c]));
@@ -139,10 +139,10 @@ export const MIN_DEPLOYABLES = 4;   // 至少 4 张单位/建筑,防止全法术
 
 // 每个势力的推荐卡组
 export const PRESET_DECKS = {
-  steel: ['steel_infantry', 'steel_tank', 'steel_artillery', 'steel_shield', 'steel_banner', 'steel_siege', 'steel_repair', 'steel_strike'],
-  mecha: ['mecha_drone', 'mecha_sentry', 'mecha_walker', 'mecha_swarmdrone', 'mecha_arc', 'mecha_sniper', 'mecha_emp', 'mecha_chain'],
-  swarm: ['swarm_worker', 'swarm_warrior', 'swarm_devourer', 'swarm_brood', 'swarm_mother', 'swarm_spitter', 'swarm_flyer', 'swarm_parasite'],
-  chaos: ['chaos_warrior', 'chaos_wraith', 'chaos_construct', 'chaos_zealot', 'chaos_berserker', 'chaos_soulreaver', 'chaos_bats', 'chaos_rain'],
+  steel: ['steel_infantry', 'steel_tank', 'steel_artillery', 'steel_shield', 'steel_banner', 'steel_turret', 'steel_barrier', 'steel_strike'],
+  mecha: ['mecha_drone', 'mecha_factory', 'mecha_walker', 'mecha_swarmdrone', 'mecha_arc', 'mecha_sniper', 'mecha_emp', 'mecha_hack'],
+  swarm: ['swarm_worker', 'swarm_hive', 'swarm_devourer', 'swarm_brood', 'swarm_mother', 'swarm_spitter', 'swarm_flyer', 'swarm_parasite'],
+  chaos: ['chaos_sacrifice', 'chaos_curse', 'chaos_construct', 'chaos_zealot', 'chaos_berserker', 'chaos_soulreaver', 'chaos_bats', 'chaos_rain'],
 };
 
 // 卡组问题:合法返回 null,否则 { code: 'size' | 'dup' | 'faction' | 'deploy', card? }(界面按语言翻译)
