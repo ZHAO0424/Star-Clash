@@ -27,7 +27,10 @@ const ROOT_CENTERED = new WeakSet();   // 已做过根骨水平对齐的动画�
 //   站立比行走 / 攻击偏出身高的 15–30%(混沌战士站姿偏 18%、魔像 24%),走 ↔ 站 ↔ 攻击一切换整个身体就横移一下。
 //   每个片段按首帧把根骨的水平位置对齐到绑定姿势(模型摆放、占地都按绑定姿势算的),片段内的前冲 / 摆动原样保留。
 //   root 必须是绑定姿势、矩阵已更新;片段和模型的所有实例共用,只改一次
-function centerRootMotion(root, clip) {
+// settle(一次性动作:攻击 / 受击):不少片段收招时身体停在偏出去的位置(混沌魔像攻击收在身高 15% 外、虫群战斗虫 11%、
+//   钢铁步兵受击 8%),播完淡回站姿的 0.2 秒里整个身体「滑」回原地。把末帧的水平偏移在片段后半段用 smoothstep 摊掉,
+//   收招时自己走回原位;前冲本身(前半段)不动
+function centerRootMotion(root, clip, settle = false) {
   let best = null, depth = Infinity;
   for (const tr of clip.tracks) {
     if (!tr.name.endsWith('.position')) continue;
@@ -43,6 +46,43 @@ function centerRootMotion(root, clip) {
   const delta = new THREE.Vector3(v[0], v[1], v[2]).sub(bone.position);
   delta.addScaledVector(up, -delta.dot(up));   // 只去水平分量,上下起伏不动
   for (let i = 0; i < v.length; i += 3) { v[i] -= delta.x; v[i + 1] -= delta.y; v[i + 2] -= delta.z; }
+  if (!settle) return;
+  const n = v.length / 3, t = tr.times, t0 = t[0], span = t[n - 1] - t0;
+  if (!(span > 0)) return;
+  const end = new THREE.Vector3(v[(n - 1) * 3] - v[0], v[(n - 1) * 3 + 1] - v[1], v[(n - 1) * 3 + 2] - v[2]);
+  end.addScaledVector(up, -end.dot(up));
+  for (let i = 1; i < n; i++) {
+    const x = Math.min(1, Math.max(0, ((t[i] - t0) / span - 0.5) / 0.5)), w = x * x * (3 - 2 * x);
+    v[i * 3] -= end.x * w; v[i * 3 + 1] -= end.y * w; v[i * 3 + 2] -= end.z * w;
+  }
+}
+
+// 动作切换:其余动作各自从当前权重淡出、目标动作从当前权重淡到 1,共用一条曲线 → 任何时刻权重和都 ≥ 1。
+//   权重和 < 1 时 three.js 会把差额混进绑定姿势(T 姿),就是「抽一下」:原来攻击淡入 0.1 秒、旧动作淡出 0.06 秒,
+//   中间权重和掉到 0.67;刚生成的单位从 0 淡入站姿,头 0.2 秒是 T 姿。
+//   权重曲线用 smoothstep、每帧自己算(stepBlend):three 自带的淡入淡出是直线,起止两头速度突变,换动作时还会顿一下;
+//   它的 fadeOut 也总是从 1 开始(半途淡入的动作会先跳回满权重)
+//   restart:一次性动作从头播(权重从 0 起);循环动作若还在淡出,就接着它当前的时间和权重淡回来,不重置
+function blendTo(m, next, dur, restart = false) {
+  const fresh = !m.cur;
+  let w0 = 0;
+  if (restart || !next.isScheduled()) next.reset().play();
+  else w0 = next.getEffectiveWeight();
+  const from = new Map();
+  for (const a of m.all) if (a !== next && a.isScheduled()) from.set(a, a.getEffectiveWeight());
+  m.cur = next;
+  if (fresh) { next.setEffectiveWeight(1); m.blend = null; return; }   // 刚生成:直接满权重,不从 T 姿淡入
+  next.setEffectiveWeight(w0);
+  m.blend = { t: 0, dur, next, w0, from };
+}
+function stepBlend(m, dt) {
+  const b = m.blend;
+  if (!b) return;
+  b.t += dt;
+  const x = Math.min(1, b.t / b.dur), e = x * x * (3 - 2 * x);
+  for (const [a, w] of b.from) { if (x >= 1) a.stop(); else a.setEffectiveWeight(w * (1 - e)); }
+  b.next.setEffectiveWeight(b.w0 + (1 - b.w0) * e);
+  if (x >= 1) m.blend = null;
 }
 // Tripo 动画片段名 → 状态机用的键
 function clipKey(name) {
@@ -1574,7 +1614,7 @@ export class BattleScene {
       outer.updateMatrixWorld(true);   // root 还是绑定姿势:根骨对齐用它当基准
       for (const clip of entry.gltf.animations) {
         const key = clipKey(clip.name);
-        if (!ROOT_CENTERED.has(clip)) { ROOT_CENTERED.add(clip); centerRootMotion(root, clip); }
+        if (!ROOT_CENTERED.has(clip)) { ROOT_CENTERED.add(clip); centerRootMotion(root, clip, key === 'attack' || key === 'shoot' || key === 'hurt'); }
         // 循环片段(走 / 站)首尾对齐一次(同一模型的实例共用片段):不然每圈从末帧跳回首帧会卡一下
         if ((key === 'walk' || key === 'idle' || key === 'run' || key === 'fly') && !LOOP_CLOSED.has(clip)) {
           LOOP_CLOSED.add(clip);
@@ -1589,6 +1629,15 @@ export class BattleScene {
       if (!actions.walk && actions.run) actions.walk = actions.run;
       if (actions.fly) { actions.walk ??= actions.fly; actions.idle ??= actions.fly; }   // 飞行:走 / 站是同一个扇翅循环,不切换
       if (!actions.attack && actions.shoot) actions.attack = actions.shoot;
+      // 一次性动作的第二份:上一下还没淡完(攻击间隔短于「片段 + 淡出」)又要从头播时,同一个 action 一 reset
+      //   残留的权重就从末帧姿势瞬间跳回首帧;换用另一份接着播,两份交叉淡入淡出。克隆片段按模型共享
+      entry.twinClips ??= {};
+      for (const key of ['attack', 'shoot', 'hurt']) {
+        const clip = actions[key]?.getClip();
+        if (!clip || actions[key].userData?.twin) continue;   // 射手的 attack 和 shoot 是同一个 action
+        entry.twinClips[key] ??= clip.clone();
+        actions[key].userData = { twin: mixer.clipAction(entry.twinClips[key]) };
+      }
       // 贴地:走 / 站姿势比绑定姿势低(六足 walk 的腿往下伸),按绑定姿势对齐脚底会陷进地里 3–10cm。
       //   每种模型对每个循环片段采样一圈(16 个姿势)的最低点,取第 3 低(约 1/8 分位)当地面(root 局部坐标):
       //   取绝对最低会让整体上下起伏的蛇形 / 六足大部分时间悬空,取偏低分位则大部分时间贴地、偶尔轻微下探
@@ -1613,7 +1662,8 @@ export class BattleScene {
         probe.uncacheRoot(root);
       }
     }
-    outer.userData.model = { mixer, actions, mats, inner, root, floors: entry.floors, cur: null, busyUntil: 0,
+    const all = [...new Set(Object.values(actions).flatMap(a => [a, a.userData?.twin]).filter(Boolean))];
+    outer.userData.model = { mixer, actions, all, mats, inner, root, floors: entry.floors, cur: null, busyUntil: 0,
       hover: entry.meta.hover ? entry.meta.hover / k : 0, k };   // 飘行单位(models.json hover = 离地高度,世界单位)
     outer.userData.height = size.y * k;   // 实际高度(占地受限时比目标矮),血条按它摆
     return outer;
@@ -1627,10 +1677,10 @@ export class BattleScene {
       // 飘行单位(幽灵类,没有脚):移动时也不播走路,保持悬浮姿势,靠下面的上下浮动表现飘
       const want = moving && !m.hover ? (m.actions.walk || m.actions.idle) : (m.actions.idle || m.actions.walk);
       if (want && want !== m.cur) {
-        want.reset().setLoop(THREE.LoopRepeat).fadeIn(0.2).play();
-        if (want === m.actions.fly) want.time = Math.random() * want.getClip().duration;   // 随机起拍:同一张牌的两只蝙蝠不同步扇翅
-        m.cur?.fadeOut(0.2);
-        m.cur = want;
+        const first = !m.cur;
+        want.setLoop(THREE.LoopRepeat);
+        blendTo(m, want, 0.2);
+        if (first && want === m.actions.fly) want.time = Math.random() * want.getClip().duration;   // 随机起拍:同一张牌的两只蝙蝠不同步扇翅
       }
       if (want && want === m.actions.walk && want !== m.actions.idle) want.timeScale = Math.max(0.6, Math.min(1.8, (ud.vel || 0) * 1.8));
       const floor = m.floors?.[want === m.actions.walk ? 'walk' : 'idle'];
@@ -1640,26 +1690,29 @@ export class BattleScene {
       const bob = Math.sin(now / 1000 * 2.4 + (u.id || 0) * 1.7) * 0.25;
       m.root.position.y = m.floorY + m.hover * (1 + bob);
       m.inner.rotation.x += ((moving ? 0.18 : 0) - m.inner.rotation.x) * Math.min(1, dt * 4);
+      stepBlend(m, dt * m.mixer.timeScale);
       m.mixer.update(dt);
       return;
     }
     if (m.floorY !== undefined) m.root.position.y += (m.floorY - m.root.position.y) * Math.min(1, dt * 8);   // 走 ↔ 站切换时平滑过渡
+    stepBlend(m, dt * m.mixer.timeScale);
     m.mixer.update(dt);
   }
 
   // fit:希望在多少秒内播完(攻击动作按单位攻击间隔加速,最多 2.5 倍)
   playOnce(ud, key, priority = 1, fit = 0) {
     const m = ud.model;
-    const a = m?.actions[key];
+    let a = m?.actions[key];
     if (!a || (performance.now() < m.busyUntil && priority <= (m.busyPri || 0))) return false;
-    a.reset().setLoop(THREE.LoopOnce, 1).fadeIn(0.1).play();
+    const twin = a.userData?.twin;   // 这一份还带着权重(上一下没淡完)就换另一份从头播
+    if (twin && a.isScheduled() && !(twin.isScheduled() && twin.getEffectiveWeight() > a.getEffectiveWeight())) a = twin;
+    a.setLoop(THREE.LoopOnce, 1);
     const dur = a.getClip().duration;
     a.timeScale = fit > 0 ? Math.min(2.5, Math.max(1, dur / fit)) : 1;
     // 播完停在末帧:状态机提前 80ms 开始淡回循环(0.2s),不停住的话片段一结束权重骤降为 0,
     // 剩下的权重会混进绑定姿势(T 姿) → 每次攻击 / 受击结尾「抽」一下
     a.clampWhenFinished = true;
-    if (m.cur && m.cur !== a) m.cur.fadeOut(0.06);
-    m.cur = a;
+    blendTo(m, a, 0.15, true);   // 0.1 秒时,起手姿势离站姿远的(混沌魔像、受击中马上出手)还会顿一下
     m.busyPri = priority;
     m.busyUntil = performance.now() + a.getClip().duration / a.timeScale * 1000 - 80;
     return true;
@@ -1686,6 +1739,7 @@ export class BattleScene {
       const k = Math.min(1, c.t / c.dur);
       const { ud, g } = c;
       if (ud.model?.mixer) {
+        stepBlend(ud.model, dt);
         ud.model.mixer.update(dt);
         if (!ud.model.actions.die) ud.body.rotation.z = c.dir * Math.min(1, k * 2.5) * 1.35;
       } else if (ud.sprite) {
