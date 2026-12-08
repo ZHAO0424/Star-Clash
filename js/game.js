@@ -14,7 +14,7 @@ import { NavGrid } from './nav.js';
 export const FIELD_W = MAP.W;           // 半宽
 export const FIELD_HALF = MAP.HALF;     // 半长
 export const DEPLOY_LINE = MAP.DEPLOY_LINE;
-export const SIGHT = 3.5;               // 单位视野半径
+export const SIGHT = 2.6;               // 单位视野半径
 // 分路(用户规则 2026-11-17):单位按出生位置归到左 / 中 / 右一路,没发现敌人时只打本路的塔(本路塔都倒了才打核心),
 //   不会因为中路前哨炮(x ±1.1)路程更近就从侧路斜穿祭坛。|x| > LANE_X 是侧路(岩脊在 |x| ≈ 1.9–2.3)
 export const LANE_X = 2.0;

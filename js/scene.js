@@ -708,10 +708,14 @@ export class BattleScene {
       // 再实测台面:半径 0.6·r 一圈向下打射线取中位数,把台面压到正好等于地面高度(原来高出 13cm,站上去的单位陷进台面)
       const deck = this.altarTops(m, N, [N.r * 0.6]).sort((a, b) => a - b);
       if (deck.length) m.position.y += y - deck[deck.length >> 1];
+      m.position.y += 0.03;   // 台面和地面正好共面会深度打架(地面纹理透上来闪),抬 3cm 并让祭坛深度优先
       // 台面以上凸起的部分(中间托着星核的柱座)记成径向高度,heightAt 取它和地形的较高者:单位走过去会踩上去,不会穿进去
       const step = 0.05, radii = Array.from({ length: Math.ceil(N.r * 0.9 / step) + 1 }, (_, i) => i * step);
       this.altarLift = { x: N.x, z: N.z, step, data: radii.map(r => Math.max(y, ...this.altarTops(m, N, [r]))) };
-      m.traverse(o => { if (o.isMesh) for (const mt of [].concat(o.material)) if (mt.isMeshStandardMaterial) applyEnv(mt, this.getModelEnv()); });
+      m.traverse(o => { if (o.isMesh) for (const mt of [].concat(o.material)) {
+        Object.assign(mt, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+        if (mt.isMeshStandardMaterial) applyEnv(mt, this.getModelEnv());
+      } });
       m.name = 'altar';
       this.board.add(m);
       this.nodeVis.core.visible = false;

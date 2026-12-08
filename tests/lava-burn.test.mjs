@@ -100,10 +100,12 @@ test('侧路单位视野里没有敌人时,按自己的路线直接蹚熔岩过�
 });
 
 test('中间有敌人进入视野时,侧路单位转向追击', () => {
-  const g = game(), u = place(g, 'steel_infantry', -3.4, 1.9);
-  const foe = place(g, 'swarm_warrior', -0.5, 0.2, 'e');   // 站在祭坛上(不烧),离侧路单位约 3.3 格 < 视野 3.5
+  const g = game(), u = place(g, 'steel_infantry', -2.6, 1.4);
+  const foe = place(g, 'swarm_warrior', -0.5, 0.2, 'e');   // 站在祭坛上(不烧),离侧路单位约 2.4 格 < 视野 2.6
   foe.status.stun = 99;
+  const d0 = Math.hypot(u.x - foe.x, u.z - foe.z);
   for (let i = 0; i < 10; i++) { g.tick(0.1); g.drainEvents(); }
   assert.equal(u.target, foe, '目标切到中间的敌人');
-  assert.ok(u.x > -3.2, `往中间走 x=${u.x.toFixed(2)}`);
+  const d1 = Math.hypot(u.x - foe.x, u.z - foe.z);
+  assert.ok(d1 < d0 - 0.15, `往敌人走 ${d0.toFixed(2)} → ${d1.toFixed(2)}`);
 });
