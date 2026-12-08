@@ -11,7 +11,7 @@ const { SimpleAI } = await import(ROOT + 'ai.js');
 const { PRESET_DECKS, FACTIONS } = await import(ROOT + 'cards.js');
 
 // 简单可复现的随机:替换 Math.random,保证改前改后跑的是同一组随机序列
-let seed = 12345;
+let seed = Number(process.env.SEED) || 12345;   // SEED=… 换一组随机序列,多跑几个种子取平均压噪声
 Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
 
 const DT = 0.1, MAX_T = 600;
@@ -65,14 +65,18 @@ console.log(JSON.stringify({ N, vs: out, repairCastsPerGame: (casts / (N * 3)).t
 if (process.argv[4] === 'all') {
   const ids = Object.keys(FACTIONS), total = Object.fromEntries(ids.map(f => [f, { w: 0, n: 0 }]));
   let time = 0, games = 0;
+  const pairs = {};   // 「a-b」= a 对 b 的胜率
   for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) {
+    let aw = 0;
     for (let i = 0; i < N; i++) {
       const [pf, ef] = i % 2 ? [ids[b], ids[a]] : [ids[a], ids[b]];
       const r = match(pf, ef);
       total[pf].n++; total[ef].n++;
       if (r.winner === 'p') total[pf].w++; else if (r.winner === 'e') total[ef].w++;
+      if ((r.winner === 'p' && pf === ids[a]) || (r.winner === 'e' && ef === ids[a])) aw++;
       time += r.time; games++;
     }
+    pairs[`${ids[a]}-${ids[b]}`] = (aw / N * 100).toFixed(0) + '%';
   }
-  console.log(JSON.stringify({ all: Object.fromEntries(ids.map(f => [f, (total[f].w / total[f].n * 100).toFixed(1) + '%'])), avgGameSeconds: (time / games).toFixed(1) }));
+  console.log(JSON.stringify({ all: Object.fromEntries(ids.map(f => [f, (total[f].w / total[f].n * 100).toFixed(1) + '%'])), pairs, avgGameSeconds: (time / games).toFixed(1) }));
 }

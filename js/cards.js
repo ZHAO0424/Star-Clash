@@ -36,7 +36,7 @@ export const FACTIONS = {
   swarm: { id: 'swarm', name: '噬星虫族', desc: '孵化扩张 · 进化变异 · 寄生同化', color: 0x7a30c9, accent: 0x3fae4a, shape: 'blob',
     passive: { name: '同化', desc: '虫群击杀的地面敌人化为虫茧，3秒后孵出1只幼虫（虫茧可被摧毁）' } },
   chaos: { id: 'chaos', name: '腐化魔族', desc: '献祭自爆 · 吸血狂暴 · 诅咒腐蚀', color: 0x30d060, accent: 0x8020a0, shape: 'spike',
-    passive: { name: '血祭', desc: '法力不足时以核心生命补费：每点110生命（核心保底300，冷却13秒）' } },
+    passive: { name: '血祭', desc: '法力不足时以核心生命补费：每点125生命（核心保底300，冷却15秒）' } },
 };
 
 const unit = (id, faction, name, cost, hp, atk, speed, range, interval, desc, extra = {}) =>
@@ -50,7 +50,7 @@ const LIST = [
   // ── 钢铁联盟:强化 · 护盾 · 据点 ──
   unit('steel_infantry', 'steel', '联盟步兵', 2, 115, 21, 0.9, 0.7, 1.0, '可对空的主力步兵', { hitsAir: true }),
   unit('steel_tank', 'steel', '重装坦克', 5, 390, 34, 0.5, 0.7, 1.2, '重甲前排，推进缓慢'),
-  unit('steel_artillery', 'steel', '火炮哨站', 4, 160, 28, 0.35, 2.2, 1.5, '远程炮击，溅射伤害', { splash: 0.15 }),
+  unit('steel_artillery', 'steel', '火炮哨站', 4, 160, 28, 0.35, 2.2, 1.5, '远程炮击，溅射伤害', { splash: 0.05 }),
   unit('steel_shield', 'steel', '护盾兵', 3, 170, 15, 0.8, 0.7, 1.0, '自带200护盾，前排抗伤', { shield: 200 }),
   unit('steel_banner', 'steel', '军旗手', 3, 180, 11, 0.8, 0.7, 1.0, '光环：周围友军攻击+40%、移速+20%', { aura: { atk: 0.4, speed: 0.2, radius: 1.8 } }),
   unit('steel_siege', 'steel', '攻城战车', 5, 463, 62, 0.55, 0.8, 1.6, '只打建筑与塔，专职拆塔', { siege: true }),
@@ -66,15 +66,15 @@ const LIST = [
   // ── 玛雅智械:空中 · 控制 · 自动化 ──
   unit('mecha_drone', 'mecha', '侦察无人机', 2, 74, 15, 1.4, 1.3, 0.8, '高速飞行，骚扰牵制', { air: true, hitsAir: true }),
   unit('mecha_sentry', 'mecha', '哨戒炮', 3, 130, 25, 0.6, 2.0, 1.2, '远程火力平台，移动缓慢'),
-  unit('mecha_walker', 'mecha', '战术机甲', 5, 340, 36, 0.7, 0.8, 1.1, '攻守均衡的主战机甲'),
+  unit('mecha_walker', 'mecha', '战术机甲', 5, 370, 36, 0.7, 0.8, 1.1, '攻守均衡的主战机甲'),
   unit('mecha_swarmdrone', 'mecha', '蜂群无人机', 3, 33, 9, 1.3, 1.3, 0.7, '部署3架飞行无人机',
     { air: true, hitsAir: true, count: 3 }),
   unit('mecha_arc', 'mecha', '电弧兵', 4, 210, 28, 0.7, 1.5, 1.2, '攻击连锁3个额外敌人', { chain: 3 }),
   unit('mecha_sniper', 'mecha', '狙击单元', 4, 113, 60, 0.5, 2.4, 2.4, '超远射程，单发高伤'),
   building('mecha_factory', 'mecha', '无人机工厂', 5, 382, 0, 0, 1, 30, '每9秒产出1架侦察无人机',
     { spawn: { card: 'mecha_drone', interval: 9 } }),
-  spell('mecha_emp', 'mecha', 'EMP脉冲', 2, 'stun_area', '范围伤害45，眩晕2.5秒',
-    { value: 2.5, damage: 45, radius: 1.6, needTarget: true }),
+  spell('mecha_emp', 'mecha', 'EMP脉冲', 2, 'stun_area', '范围伤害65，眩晕2秒',
+    { value: 2, damage: 65, radius: 1.6, needTarget: true }),
   spell('mecha_hack', 'mecha', '黑客入侵', 3, 'hack', '范围内最强敌人倒戈3秒',
     { value: 3, radius: 1.2, needTarget: true }),
   spell('mecha_chain', 'mecha', '连锁闪电', 3, 'chain', '闪电连锁4次，每次110伤害',
@@ -105,14 +105,14 @@ const LIST = [
   { ...building('swarm_cocoon', 'swarm', '虫茧', 0, 70, 0, 0, 1, 999, '3秒后孵出幼虫', { cocoon: { card: 'swarm_larva', time: 3 } }), token: true },
 
   // ── 腐化魔族(原名混沌腐化):献祭 · 吸魂 · 诅咒 ──
-  unit('chaos_warrior', 'chaos', '扭曲战士', 2, 123, 30, 1.0, 0.7, 1.0, '低费近战，攻击凶猛'),
+  unit('chaos_warrior', 'chaos', '扭曲战士', 2, 123, 28, 1.0, 0.7, 1.0, '低费近战，攻击凶猛'),
   unit('chaos_wraith', 'chaos', '灵魂体', 3, 101, 41, 1.2, 0.7, 0.9, '虚体：30%闪避攻击', { ethereal: true }),
-  unit('chaos_construct', 'chaos', '恶魔构造体', 6, 400, 52, 0.55, 0.8, 1.3, '重型巨像，免疫眩晕与入侵', { unstoppable: true }),
-  unit('chaos_zealot', 'chaos', '自爆邪徒', 2, 96, 0, 1.4, 0.4, 1.0, '冲向塔与建筑自爆，范围伤害135',
-    { siege: true, kamikaze: true, deathBurst: { damage: 135, radius: 1.2 } }),
+  unit('chaos_construct', 'chaos', '恶魔构造体', 6, 380, 49, 0.55, 0.8, 1.3, '重型巨像，免疫眩晕与入侵', { unstoppable: true }),
+  unit('chaos_zealot', 'chaos', '自爆邪徒', 2, 96, 0, 1.4, 0.4, 1.0, '冲向塔与建筑自爆，范围伤害125',
+    { siege: true, kamikaze: true, deathBurst: { damage: 125, radius: 1.2 } }),
   unit('chaos_berserker', 'chaos', '狂战士', 3, 190, 31, 1.0, 0.7, 1.0, '半血以下狂暴：攻速×2', { berserk: true }),
-  unit('chaos_soulreaver', 'chaos', '吸魂者', 4, 225, 33, 0.8, 1.4, 1.1, '远程攻击，吸血32%',
-    { lifesteal: 0.32, hitsAir: true }),
+  unit('chaos_soulreaver', 'chaos', '吸魂者', 4, 225, 31, 0.8, 1.4, 1.1, '远程攻击，吸血26%',
+    { lifesteal: 0.26, hitsAir: true }),
   unit('chaos_bats', 'chaos', '虚空蝠', 3, 68, 17, 1.4, 0.7, 0.8, '2只飞行蝙蝠，吸血20%',
     { air: true, hitsAir: true, count: 2, lifesteal: 0.2 }),
   building('chaos_obelisk', 'chaos', '腐化方尖碑', 4, 328, 0, 0, 1, 30, '周围2.2格每秒26腐蚀（含空中）',

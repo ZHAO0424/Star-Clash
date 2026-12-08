@@ -181,7 +181,7 @@ const PASSIVE_EN = {
   steel: ['Veteran Ranks', 'Units rank up every 10s alive (max 3). +20% HP and ATK per rank.'],
   mecha: ['Tactical Network', 'Nearby units link up: 40% of damage taken is shared, +35% attack speed.'],
   swarm: ['Assimilation', 'Ground enemies slain by the Swarm become cocoons that hatch a Larva in 3s. Cocoons can be destroyed.'],
-  chaos: ['Blood Price', 'Short on Mana? Pay 110 Core HP per missing Mana (Core keeps 300; 13s cooldown).'],
+  chaos: ['Blood Price', 'Short on Mana? Pay 125 Core HP per missing Mana (Core keeps 300; 15s cooldown).'],
 };
 export const passiveText = (id, p) => (en() && PASSIVE_EN[id] ? { name: PASSIVE_EN[id][0], desc: PASSIVE_EN[id][1] } : p);
 
@@ -213,7 +213,7 @@ const CARD_EN = {
   mecha_arc: ['Arc Trooper', 'Attacks chain to 3 more enemies.'],
   mecha_sniper: ['Sniper', 'Extreme range. Heavy single shots.'],
   mecha_factory: ['Drone Factory', 'Produces a Scout Drone every 9s.'],
-  mecha_emp: ['EMP Pulse', 'Deals 45 area damage and stuns for 2.5s.'],
+  mecha_emp: ['EMP Pulse', 'Deals 65 area damage and stuns for 2s.'],
   mecha_hack: ['Hack', 'The strongest enemy in the area fights for you for 3s.'],
   mecha_chain: ['Chain Bolt', 'Hits an enemy, then chains to 4 more. 110 damage each.'],
   mecha_airdrop: ['Airdrop', 'Drops 2 Scout Drones on your half.'],
@@ -233,9 +233,9 @@ const CARD_EN = {
   chaos_warrior: ['Twisted One', 'Cheap, hard-hitting melee.'],
   chaos_wraith: ['Wraith', 'Ethereal: 30% chance to dodge attacks.'],
   chaos_construct: ['Colossus', 'Heavy juggernaut. Immune to stun and hack.'],
-  chaos_zealot: ['Bomb Zealot', 'Charges structures and explodes for 135 area damage.'],
+  chaos_zealot: ['Bomb Zealot', 'Charges structures and explodes for 125 area damage.'],
   chaos_berserker: ['Berserker', 'Below 50% HP: double attack speed.'],
-  chaos_soulreaver: ['Soul Reaver', 'Ranged. 32% lifesteal.'],
+  chaos_soulreaver: ['Soul Reaver', 'Ranged. 26% lifesteal.'],
   chaos_bats: ['Void Bats', '2 flying bats with 20% lifesteal.'],
   chaos_obelisk: ['Obelisk', 'Deals 26 corrosion/s to enemies within 2.2 tiles, air included.'],
   chaos_rain: ['Blight Rain', 'Deals 22 corrosion/s in the area for 4s.'],
