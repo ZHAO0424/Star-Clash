@@ -230,6 +230,17 @@
           <div class="passive" id="faction-passive"><b id="faction-passive-name"></b><p id="faction-passive-desc"></p></div>
           <div class="deckline"><span id="deck-summary"></span><button class="g-btn g-ink g-sm" id="btn-edit-deck" type="button" disabled data-i18n="editDeck">编辑卡组</button></div>
         </section>
+        <section class="frame board" id="leaderboard-panel" hidden aria-labelledby="board-title">
+          <h2 class="over" id="board-title" data-i18n="leaderboard">排行榜</h2>
+          <div id="leaderboard"></div>
+        </section>
+      </div>
+      <div class="setup-col">
+        <section class="frame map" id="map-panel" aria-labelledby="map-title">
+          <h2 class="over" id="map-title" data-i18n="battlefield">战场</h2>
+          <div class="preview" aria-live="polite"><div class="art-slot" id="arena-art"></div><div class="cap"><h3 id="arena-name"></h3><p id="arena-description"></p></div></div>
+          <div class="maps" id="scene-list"></div>
+        </section>
         <section class="frame slot" aria-labelledby="opp-title">
           <h2 class="over" id="opp-title"></h2>
           <div class="diffs" id="difficulty">
@@ -258,20 +269,9 @@
           </div>
         </section>
       </div>
-      <div class="setup-col">
-        <section class="frame map" id="map-panel" aria-labelledby="map-title">
-          <h2 class="over" id="map-title" data-i18n="battlefield">战场</h2>
-          <div class="preview" aria-live="polite"><img id="arena-img" alt=""><div class="cap"><h3 id="arena-name"></h3><p id="arena-description"></p></div></div>
-          <div class="maps" id="scene-list"></div>
-        </section>
-        <section class="frame board" id="leaderboard-panel" hidden aria-labelledby="board-title">
-          <h2 class="over" id="board-title" data-i18n="leaderboard">排行榜</h2>
-          <div id="leaderboard"></div>
-        </section>
-      </div>
     </div>
+    <div class="actionbar setup-go"><p class="setup-summary" id="setup-summary"></p><button class="g-btn g-gold g-go" id="btn-fight" type="button" disabled></button></div>
   </div>
-  <div class="actionbar"><button class="g-btn g-gold g-go" id="btn-fight" type="button" disabled></button></div>
 </div>
 
 <!-- 图鉴(含组卡):左卡牌网格,右详情 + 出战卡组 -->

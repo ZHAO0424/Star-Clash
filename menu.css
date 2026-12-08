@@ -128,11 +128,14 @@ body:not(.in-battle) #btn-mute { display: none; }
 @media (prefers-reduced-motion: reduce) { .choice, .cx-card { transition: none; } .choice:hover, .cx-card:hover { transform: none; } }
 
 /* ── 对局设置 ── */
-.setup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 24px; align-items: start; }
-.setup-col { display: grid; gap: 20px; min-width: 0; }
+/* 两列等高:左 = 我方(势力 2×2 + 特性 + 卡组),右 = 战场 + 对手;下面一条 = 本局配置 + 开战 */
+.setup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: stretch; }
+.setup-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .slot { padding: 22px 22px 20px; }
-.factions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.factions .name { align-items: flex-start; }
+#side-panel { flex: 1; display: flex; flex-direction: column; }
+#side-panel .deckline { margin-top: auto; padding-top: 12px; }
+.factions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.factions .choice .art { aspect-ratio: 16 / 9; }
 .passive { margin: 14px 0 0; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--s3) 70%, transparent);
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--fc, var(--rim)) 70%, transparent); }
 .passive b { font: 900 var(--t-h3)/1.3 var(--f-display); letter-spacing: .06em; color: var(--label); text-shadow: 0 1px 2px #0008; }
@@ -173,7 +176,31 @@ body:not(.in-battle) #btn-mute { display: none; }
 .preview h3 { margin: 0; font: 900 var(--t-h2)/1.1 var(--f-display); letter-spacing: .1em; color: var(--ink-title); text-shadow: 0 1px 2px #0008; }
 .preview p { margin: 6px 0 0; max-width: 60ch; color: var(--ink-soft); font-size: var(--t-body); }
 .maps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
-.maps .choice .art { aspect-ratio: 16 / 9; }
+.maps .choice .art { aspect-ratio: 16 / 9; } .maps .choice .name { justify-content: center; padding: 8px 4px 9px; font-size: var(--t-small); letter-spacing: .02em; white-space: nowrap; }
+.preview .art-slot, .preview .art { width: 100%; height: 100%; }
+.preview .cap { pointer-events: none; }
+/* 随机战场:开放的战场斜切拼成一张,中间问号 */
+.rand-art { position: relative; display: block; overflow: hidden; background: #07060c; container-type: inline-size; }
+.rand-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rand-art img:nth-child(1) { clip-path: polygon(0 0, 39.4% 0, 25.4% 100%, 0 100%); }
+.rand-art img:nth-child(2) { clip-path: polygon(40.6% 0, 73.4% 0, 59.4% 100%, 26.6% 100%); }
+.rand-art img:nth-child(3) { clip-path: polygon(74.6% 0, 100% 0, 100% 100%, 60.6% 100%); }
+.rand-art b { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); font: 900 30cqi/1 var(--f-display); color: var(--label);
+  text-shadow: 0 0 .25em #000, 0 0 .5em #f0c87088, 0 .04em 0 #5a3a10; }
+/* 本局配置 + 开战:桌面跟在内容下面,不再贴窗口右下角 */
+.setup-summary { margin: 0; min-width: 0; font: 900 var(--t-h3)/1.3 var(--f-display); letter-spacing: .08em; color: var(--label); text-shadow: 0 1px 2px #0008; }
+@media (min-width: 721px) {
+  #setup-screen .page { padding-bottom: 28px; }
+  /* 一屏放下:大图按窗口高度收,开战条不掉出屏幕 */
+  #setup-screen .factions .choice .art { aspect-ratio: auto; height: clamp(72px, 13vh, 170px); }
+  #setup-screen .preview { aspect-ratio: auto; height: clamp(150px, 28vh, 360px); }
+  #setup-screen .maps .choice .art { aspect-ratio: auto; height: clamp(44px, 8vh, 96px); }
+  .setup-go { padding: 10px 10px 10px 26px; }
+  .setup-go .g-go { height: 60px; }
+  .setup-go { position: static; margin-top: 20px; justify-content: space-between; pointer-events: auto;
+    border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--s2) 80%, transparent);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: inset 0 1px 0 #e8c07066, 0 0 0 1px var(--line), 0 16px 30px #0009; }
+}
 .board { padding: 14px 16px; }
 #leaderboard { display: grid; gap: 6px; }
 #leaderboard .lb-row { display: flex; justify-content: space-between; gap: 16px; color: var(--ink-2); }
@@ -261,6 +288,7 @@ body:not(.in-battle) #btn-mute { display: none; }
   .setup, .codex { grid-template-columns: 1fr; }
   .slot { padding: 16px; }
   .factions, .maps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .setup-summary { display: none; }
   .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .tabs .g-btn { justify-content: center; padding: 0 8px; letter-spacing: .06em; }
   .side { position: static; order: -1; }
@@ -281,5 +309,4 @@ html[lang=en] .home-menu .g-gold, html[lang=en] .home-menu .g-teal, html[lang=en
 html[lang=en] .topbar h1 { letter-spacing: .04em; padding-left: .04em; }
 html[lang=en] .choice .name { letter-spacing: .01em; }
 /* 势力名一行放不下时(中等宽度 / 英文长名 Assimilation Swarm):徽记放到名字上方,名字独占整行宽 */
-@media (min-width: 721px) and (max-width: 1180px) { .factions .name { flex-direction: column; align-items: flex-start; gap: 4px; } }
 @media (min-width: 721px) { html[lang=en] .factions .name { flex-direction: column; align-items: flex-start; gap: 4px; font-size: var(--t-small); } }

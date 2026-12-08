@@ -167,18 +167,19 @@ function renderSetup() {
   $('#leaderboard-panel').hidden = !picking;
   $('#online-pick').hidden = !(online && onlineStep === 'pick');
   $('#join-row').hidden = !(online && onlineStep === 'join' && !joinInfo);
-  $('.actionbar #btn-fight').hidden = picking;
+  $('#setup-screen .setup-go').hidden = picking;
   markGroup($('#difficulty'), prefs.difficulty);
   renderFactions();
   buildSceneList();
   if (online && joinInfo) {   // 战场由房主定:只显示,不能选
     const field = sceneById(joinInfo.scene);
-    $('#arena-img').src = sceneImage(field);
+    $('#arena-art').innerHTML = sceneArtHtml(field);
     $('#arena-name').textContent = field ? sceneName(field) : '';
     $('#arena-description').textContent = field ? (isEn() ? field.descEn : field.desc) : '';
   }
   $('#scene-list').hidden = Boolean(online && joinInfo);
   $('#map-title').textContent = t(online && joinInfo ? 'hostScene' : 'battlefield');
+  renderSummary();
   refreshFightButton();
 }
 // 右下主按钮:立绘没下载完时显示进度;联机模式下是「创建房间」
@@ -217,10 +218,11 @@ function renderFactions() {
   $('#faction-passive-name').textContent = `${t('passive')} · ${passive.name}`;
   $('#faction-passive-desc').textContent = passive.desc;
   $('#deck-summary').textContent = t('deckLine', { avg: deckAverage(loadDeck(selFaction)) });
+  renderSummary();
 }
 
 for (const b of $('#difficulty').querySelectorAll('[data-v]')) {
-  b.onclick = () => { sfx('click'); prefs.difficulty = b.dataset.v; markGroup($('#difficulty'), prefs.difficulty); };
+  b.onclick = () => { sfx('click'); prefs.difficulty = b.dataset.v; markGroup($('#difficulty'), prefs.difficulty); renderSummary(); };
 }
 $('#btn-edit-deck').onclick = () => { sfx('click'); openCodex({ faction: selFaction, from: '#setup-screen' }); };
 $('#btn-setup-back').onclick = () => {
@@ -243,14 +245,13 @@ $('#btn-fight').onclick = () => {
 
 // 战场选择:随机或已开放场景;大预览显示选中战场的名字和说明
 const sceneImage = field => {
-  if (!field) return uiArt('bg_menu')?.url || 'assets/ui/bg_menu.webp';
   const art = sceneArt(field.id);
   return field.menuPreview || art.concept || art.sky || '';
 };
 function buildSceneList() {
   const cur = SCENE_IDS.includes(prefs.scene) ? prefs.scene : 'random';
   const field = cur === 'random' ? null : sceneById(cur);
-  $('#arena-img').src = sceneImage(field);
+  $('#arena-art').innerHTML = sceneArtHtml(field);
   $('#arena-name').textContent = field ? sceneName(field) : t('randomScene');
   $('#arena-description').textContent = field ? (isEn() ? field.descEn : field.desc) : t('randomFieldHelp');
   $('#scene-list').replaceChildren(...[null, ...SCENES].map(s => {
@@ -260,10 +261,24 @@ function buildSceneList() {
     button.className = 'choice' + (cur === id ? ' sel' : '');
     button.dataset.scene = id;
     button.setAttribute('aria-pressed', String(cur === id));
-    button.innerHTML = `<img class="art" src="${sceneImage(s)}" alt="" draggable="false"><span class="name">${escapeHtml(s ? sceneName(s) : t('randomScene'))}</span>`;
-    button.onclick = () => { sfx('click'); prefs.scene = id; buildSceneList(); $(`[data-scene=${id}]`).focus({ preventScroll: true }); };
+    button.innerHTML = `${sceneArtHtml(s)}<span class="name">${escapeHtml(s ? sceneName(s) : t('randomScene'))}</span>`;
+    button.onclick = () => { sfx('click'); prefs.scene = id; buildSceneList(); renderSummary(); $(`[data-scene=${id}]`).focus({ preventScroll: true }); };
     return button;
   }));
+}
+// 随机战场没有自己的图:把开放的战场斜切拼在一起,中间一个问号
+const sceneArtHtml = field => field
+  ? `<img class="art" src="${sceneImage(field)}" alt="" draggable="false">`
+  : `<span class="art rand-art">${SCENES.map(s => `<img src="${sceneImage(s)}" alt="" draggable="false">`).join('')}<b aria-hidden="true">?</b></span>`;
+// 开战按钮左边的一行:这一局的配置
+const DIFF_KEY = { basic: 'easy', normal: 'normal', smart: 'hard' };
+function renderSummary() {
+  const online = setupMode === 'online';
+  const id = online && joinInfo ? joinInfo.scene : prefs.scene;
+  const field = SCENE_IDS.includes(id) ? sceneById(id) : null;
+  const parts = [fname(selFaction), field ? sceneName(field) : t('randomScene')];
+  if (!online) parts.push(t(DIFF_KEY[prefs.difficulty] || 'normal'));
+  $('#setup-summary').textContent = parts.join(' · ');
 }
 const pickScene = () => (SCENE_IDS.includes(prefs.scene) ? prefs.scene : randomScene());
 
